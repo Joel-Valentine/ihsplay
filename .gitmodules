@@ -3,8 +3,8 @@
 	url = https://github.com/lvgl/lvgl.git
 [submodule "third_party/ihslib"]
 	path = core
-	url = https://github.com/tijavo/ihslib.git
-	branch = webos-fixes
+	url = https://github.com/Joel-Valentine/ihslib.git
+	branch = webos-controller
 [submodule "cmake/sanitizers"]
 	path = cmake/sanitizers
 	url = https://github.com/arsenm/sanitizers-cmake.git

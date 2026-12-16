@@ -2,11 +2,9 @@ name: Build Test
 
 on:
   push:
-    # Don't run for tags
-    tags-ignore:
-      - '**'
     branches:
-      - '**'
+      - webos-controller
+  workflow_dispatch:
 env:
   # Customize the CMake build type here (Release, Debug, RelWithDebInfo, etc.)
   BUILD_TYPE: Release
@@ -26,7 +24,7 @@ jobs:
         with:
           repository: "webosbrew/ares-cli-rs"
           latest: true
-          fileName: "ares-package_*.deb"
+          fileName: "ares-package_*_amd64.deb"
           out-file-path: "temp"
 
       - name: Download Homebrew Toolbox
@@ -34,7 +32,7 @@ jobs:
         with:
           repository: "webosbrew/dev-toolbox-cli"
           latest: true
-          fileName: "webosbrew-toolbox-*.deb"
+          fileName: "webosbrew-toolbox-*_amd64.deb"
           out-file-path: "temp"
 
       - name: Install Tools
@@ -44,7 +42,7 @@ jobs:
         uses: robinraju/release-downloader@v1.9
         with:
           repository: "openlgtv/buildroot-nc4"
-          latest: true
+          tag: "webos-b17b4cc"
           fileName: "arm-webos-linux-gnueabi_sdk-buildroot.tar.gz"
           out-file-path: "/tmp"
 
@@ -58,6 +56,7 @@ jobs:
       - name: Build
         env:
           TOOLCHAIN_FILE: /tmp/arm-webos-linux-gnueabi_sdk-buildroot/usr/share/buildroot/toolchainfile.cmake
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
         run: ./tools/webos/easy_build.sh -DCMAKE_BUILD_TYPE=$BUILD_TYPE
 
       - name: Add Commit Hash Suffix
@@ -74,6 +73,7 @@ jobs:
         run: webosbrew-ipk-verify -f markdown -d -o $GITHUB_STEP_SUMMARY dist/*.ipk
 
   build-raspi:
+    if: false
     runs-on: ubuntu-20.04
 
     steps:
