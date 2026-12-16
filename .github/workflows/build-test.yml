@@ -43,7 +43,15 @@ jobs:
           out-file-path: "temp"
 
       - name: Install Tools
-        run: sudo apt-get install ./temp/*.deb
+        run: sudo apt-get install libsdl2-dev ./temp/*.deb
+
+      - name: Test native controller touchpad reports
+        run: |
+          src=core/src/hid/sdl/src
+          clang -std=c11 -Wall -Wextra -Werror -I"$src" \
+            core/tests/session/test_native_touchpad_report.c "$src/sdl_hid_report.c" \
+            -o "$RUNNER_TEMP/native-touchpad"
+          "$RUNNER_TEMP/native-touchpad"
 
       - name: Download webOS NDK
         uses: robinraju/release-downloader@v1.9
