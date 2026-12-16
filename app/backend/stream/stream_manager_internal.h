@@ -28,4 +28,10 @@ struct stream_manager_t {
     int viewport_width, viewport_height;
     int capture_width, capture_height;
     int overlay_height;
+
+    struct {
+        bool tracking, left_down;
+        SDL_JoystickID motion_device, click_device;
+        float x, y, remainder_x, remainder_y;
+    } touchpad;
 };

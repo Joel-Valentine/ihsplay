@@ -124,3 +124,86 @@ bool stream_input_handle_mouse_event(stream_manager_t *manager, const SDL_Event 
     }
     return false;
 }
+
+void stream_input_release_touchpad(stream_manager_t *manager) {
+    if (manager->touchpad.left_down) {
+        IHS_SessionSendMouseUp(manager->session, IHS_MOUSE_BUTTON_LEFT);
+        manager->touchpad.left_down = false;
+    }
+    manager->touchpad.tracking = false;
+}
+
+bool stream_input_handle_touchpad_event(stream_manager_t *manager, const SDL_Event *event) {
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+    if (event->type == SDL_CONTROLLERDEVICEREMOVED) {
+        if (manager->touchpad.left_down && manager->touchpad.click_device == event->cdevice.which) {
+            IHS_SessionSendMouseUp(manager->session, IHS_MOUSE_BUTTON_LEFT);
+            manager->touchpad.left_down = false;
+        }
+        if (manager->touchpad.tracking && manager->touchpad.motion_device == event->cdevice.which) {
+            manager->touchpad.tracking = false;
+        }
+        return false; // Let HID process the controller removal too.
+    }
+    if (event->type == SDL_CONTROLLERBUTTONDOWN || event->type == SDL_CONTROLLERBUTTONUP) {
+        if (event->cbutton.button != SDL_CONTROLLER_BUTTON_TOUCHPAD) {
+            return false;
+        }
+        if (event->type == SDL_CONTROLLERBUTTONUP) {
+            if (manager->touchpad.left_down && manager->touchpad.click_device == event->cbutton.which) {
+                IHS_SessionSendMouseUp(manager->session, IHS_MOUSE_BUTTON_LEFT);
+                manager->touchpad.left_down = false;
+            }
+        } else if (manager->app->settings->enable_input && !manager->touchpad.left_down) {
+            if (IHS_SessionSendMouseDown(manager->session, IHS_MOUSE_BUTTON_LEFT)) {
+                manager->touchpad.left_down = true;
+                manager->touchpad.click_device = event->cbutton.which;
+            }
+        }
+        return true;
+    }
+    if (event->type != SDL_CONTROLLERTOUCHPADDOWN && event->type != SDL_CONTROLLERTOUCHPADMOTION &&
+        event->type != SDL_CONTROLLERTOUCHPADUP) {
+        return false;
+    }
+    const SDL_ControllerTouchpadEvent *pad = &event->ctouchpad;
+    if (pad->touchpad != 0 || pad->finger != 0) {
+        return true;
+    }
+    if (event->type == SDL_CONTROLLERTOUCHPADUP) {
+        if (manager->touchpad.tracking && manager->touchpad.motion_device == pad->which) {
+            manager->touchpad.tracking = false;
+        }
+        return true;
+    }
+    if (!manager->app->settings->enable_input ||
+        !(pad->x >= 0.0f && pad->x <= 1.0f && pad->y >= 0.0f && pad->y <= 1.0f)) {
+        return true;
+    }
+    if (!manager->touchpad.tracking) {
+        manager->touchpad.tracking = true;
+        manager->touchpad.motion_device = pad->which;
+        manager->touchpad.x = pad->x;
+        manager->touchpad.y = pad->y;
+        manager->touchpad.remainder_x = 0;
+        manager->touchpad.remainder_y = 0;
+    } else if (manager->touchpad.motion_device == pad->which && event->type == SDL_CONTROLLERTOUCHPADMOTION) {
+        // Relative motion keeps lifting and re-placing a finger from jumping the cursor.
+        float x = (pad->x - manager->touchpad.x) * 1200.0f + manager->touchpad.remainder_x;
+        float y = (pad->y - manager->touchpad.y) * 675.0f + manager->touchpad.remainder_y;
+        int dx = (int) x, dy = (int) y;
+        manager->touchpad.x = pad->x;
+        manager->touchpad.y = pad->y;
+        manager->touchpad.remainder_x = x - dx;
+        manager->touchpad.remainder_y = y - dy;
+        if (dx != 0 || dy != 0) {
+            IHS_SessionSendMouseMovement(manager->session, dx, dy);
+        }
+    }
+    return true;
+#else
+    (void) manager;
+    (void) event;
+    return false;
+#endif
+}

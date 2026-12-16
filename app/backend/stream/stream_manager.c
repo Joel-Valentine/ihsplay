@@ -114,6 +114,8 @@ bool stream_manager_start_session(stream_manager_t *manager, const IHS_SessionIn
     manager->back_timer = 0;
     manager->overlay_opened = false;
     manager->requested_disconnect = false;
+    manager->touchpad.tracking = false;
+    manager->touchpad.left_down = false;
 
     stream_media_session_t *media = stream_media_create(manager);
     manager->media = media;
@@ -146,6 +148,7 @@ void stream_manager_stop_active(stream_manager_t *manager) {
     if (manager->state != STREAM_MANAGER_STATE_STREAMING) {
         return;
     }
+    stream_input_release_touchpad(manager);
     manager->requested_disconnect = true;
     IHS_SessionDisconnect(manager->session);
 }
@@ -183,6 +186,9 @@ void stream_manager_handle_event(stream_manager_t *manager, const SDL_Event *eve
             default:
                 return;
         }
+    }
+    if (stream_input_handle_touchpad_event(manager, event)) {
+        return;
     }
     switch (event->type) {
         case SDL_KEYDOWN:
@@ -242,6 +248,9 @@ bool stream_manager_set_overlay_opened(stream_manager_t *manager, bool opened) {
     app_assert_main_thread(manager->app);
     if (manager->state != STREAM_MANAGER_STATE_STREAMING) {
         return false;
+    }
+    if (opened) {
+        stream_input_release_touchpad(manager);
     }
     manager->overlay_opened = opened;
     stream_media_set_overlay_shown(manager->media, opened);
