@@ -16,7 +16,7 @@ An unofficial webOS fork of [mariotaku/IHSplay](https://github.com/mariotaku/ihs
 - **Current Steam pairing:** uses the newer pairing key exchange and remembers the negotiated key separately for each host. Pair once from the fork; it does not depend on the stock app's data.
 - **Recovery from lost and retransmitted packets:** lets audio and video recover when an incomplete frame blocks a channel, and keeps already-consumed retransmits from obstructing later packets in the receive window. These fixes address specific stalls, not all network or Bluetooth problems.
 - **Native DualSense touchpad:** sends the physical click and up to two finger positions to Steam Input as controller data. It does not turn the pad into a mouse or hardcode a game action. Steam Input and the game's layout decide what a press does.
-- **LG remote navigation:** Back during a stream ends that stream and returns to the IHSplay dashboard. Keyboard Escape and controller Back keep their own behavior. The Joel fork is also the target for a Simple Home shortcut (`com.joel.ihsplay`); Simple Home is a separate launcher, not a dependency.
+- **LG remote navigation:** Back during a stream ends that stream and returns to the IHSplay dashboard. Keyboard Escape and controller Back keep their own behavior.
 
 The fork was tested on an LG webOS TV streaming Satisfactory with a Bluetooth DualSense. The remote Back return and reconnect were verified on-device. The [webOS workflow](https://github.com/Joel-Valentine/ihsplay/actions/workflows/build-test.yml?query=branch%3Awebos-controller) builds an ARM IPK and runs packet-window and native controller report regressions. It does not test Steam's per-game layouts or build Raspberry Pi packages on this branch.
 
@@ -24,7 +24,6 @@ The fork was tested on an LG webOS TV streaming Satisfactory with a Bluetooth Du
 
 1. Open a successful [webOS build](https://github.com/Joel-Valentine/ihsplay/actions/workflows/build-test.yml?query=branch%3Awebos-controller) and download the `webos-snapshot` artifact. Extract the `com.joel.ihsplay_…_arm.ipk` inside it.
 2. Install the IPK with your webOS developer or Homebrew workflow. Launch **IHSplay – Joel**, pair it with the Steam host using the on-screen PIN, and start streaming.
-3. Optional: point your launcher shortcut at `com.joel.ihsplay` to open this build instead of upstream.
 
 To build locally, clone the branch with recursive submodules and run `./tools/webos/easy_build.sh -DCMAKE_BUILD_TYPE=Release` from the repository root with a webOS ARM SDK and packaging tools installed. Set `TOOLCHAIN_FILE` if your SDK is not in the script's default location. The GitHub workflow is the reference for the toolchain and packaging steps.
 
