@@ -22,14 +22,37 @@ The fork was tested on an LG webOS TV streaming Satisfactory with a Bluetooth Du
 
 ## Install or build
 
-1. Open a successful [webOS build](https://github.com/Joel-Valentine/ihsplay/actions/workflows/build-test.yml?query=branch%3Awebos-controller) and download the `webos-snapshot` artifact. Extract the `com.joel.ihsplay_…_arm.ipk` inside it.
-2. Install the IPK with your webOS developer or Homebrew workflow. Launch **IHSplay – Joel**, pair it with the Steam host using the on-screen PIN, and start streaming.
+In Homebrew Channel, open **Settings → Repositories → Add repository** and enter:
+
+```text
+https://raw.githubusercontent.com/Joel-Valentine/ihsplay/homebrew-feed/apps.json
+```
+
+Install **IHSplay – Joel**, pair it with the Steam host using the on-screen PIN, and start streaming. The feed points to the exact versioned IPK and its SHA-256. For a manual install, download the `com.joel.ihsplay_…_arm.ipk` from [GitHub Releases](https://github.com/Joel-Valentine/ihsplay/releases) and use your usual webOS developer or Homebrew workflow. Branch builds are available separately as `webos-snapshot` artifacts.
 
 To build locally, clone the branch with recursive submodules and run `./tools/webos/easy_build.sh -DCMAKE_BUILD_TYPE=Release` from the repository root with a webOS ARM SDK and packaging tools installed. Set `TOOLCHAIN_FILE` if your SDK is not in the script's default location. The GitHub workflow is the reference for the toolchain and packaging steps.
+
+## Verify a release before installing
+
+From an empty directory, with a recent GitHub CLI and `shasum` installed, set `tag` to the release you want:
+
+```sh
+repo=Joel-Valentine/ihsplay
+tag=v0.2.13
+gh release download "$tag" -R "$repo" -p '*.ipk' -p '*.manifest.json' \
+  -p apps.json -p SHA256SUMS -p provenance.jsonl
+shasum -a 256 -c SHA256SUMS
+gh attestation verify ./*.ipk -R "$repo" --bundle provenance.jsonl \
+  --signer-workflow "$repo/.github/workflows/build-test.yml" \
+  --source-ref "refs/tags/$tag" --deny-self-hosted-runners
+```
+
+The checksum checks the download; the GitHub-signed attestation binds the IPK bytes to the named workflow and source tag. The source commit records the exact `core` and other submodule revisions. CI pins the SDL revision and verifies the SDK and packaging tool downloads by SHA-256. This is build provenance, not a guarantee of byte-for-byte independent rebuilds: the hosted runner image and Ubuntu packages can still change. Homebrew Channel checks the feed's package hash; it does not verify the GitHub attestation.
 
 ## Maintainer and agent notes
 
 - `core` pins [Joel-Valentine/ihslib](https://github.com/Joel-Valentine/ihslib/tree/webos-controller). For a library fix, push the core commit first, then update and push the app's submodule pointer so CI can fetch the exact revision.
+- A `vX.Y.Z` tag on a tested commit runs the same webOS build and regressions, attests the resulting IPK, then publishes the release and refreshes the Homebrew feed if it is the latest version. Do not tag an old snapshot or upload a separately rebuilt IPK.
 - The click and the coordinate reports are separate things to verify. In Steam's controller tester, check that the location moves without a click and that the click registers. Then check the target game. If Steam sees clicks but no position, inspect the capability reply and negotiated report version before trying a game-specific mapping.
 - `/app/backend/stream/` owns stream input/lifecycle; the main SDL event loop handles the LG remote's Back key. The native touchpad report and feature handshake live in `core`, not in a launcher or keybinding.
 - On the TV, a file named `debug` next to the executable enables `ihsplay.log` on the next launch. Remove the marker when done. Do not publish host key files, logs containing local details, or TV-specific credentials.

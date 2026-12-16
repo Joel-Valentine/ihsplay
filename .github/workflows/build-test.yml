@@ -4,20 +4,29 @@ on:
   push:
     branches:
       - webos-controller
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
   workflow_dispatch:
+permissions:
+  contents: read
 env:
   # Customize the CMake build type here (Release, Debug, RelWithDebInfo, etc.)
   BUILD_TYPE: Release
 
 jobs:
   build-webos:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
           submodules: recursive
+          persist-credentials: false
 
       - name: Test retransmitted and out-of-order packets
         run: |
@@ -26,26 +35,15 @@ jobs:
             core/src/session/frame.c core/src/ihs_buffer.c -o "$RUNNER_TEMP/packets-window"
           "$RUNNER_TEMP/packets-window"
 
-      - name: Download ares-cli-rs
-        uses: robinraju/release-downloader@v1.9
-        with:
-          repository: "webosbrew/ares-cli-rs"
-          latest: true
-          fileName: "ares-package_*_amd64.deb"
-          out-file-path: "temp"
+      - name: Download and verify pinned webOS tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/webos/fetch-build-tools.sh "$RUNNER_TEMP/webos-tools"
 
-      - name: Download Homebrew Toolbox
-        uses: robinraju/release-downloader@v1.9
-        with:
-          repository: "webosbrew/dev-toolbox-cli"
-          latest: true
-          fileName: "webosbrew-toolbox-*_amd64.deb"
-          out-file-path: "temp"
-
-      - name: Install Tools
+      - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y libsdl2-dev ./temp/*.deb
+          sudo apt-get install -y libsdl2-dev "$RUNNER_TEMP"/webos-tools/*.deb
 
       - name: Test native controller touchpad reports
         run: |
@@ -55,85 +53,77 @@ jobs:
             -o "$RUNNER_TEMP/native-touchpad"
           "$RUNNER_TEMP/native-touchpad"
 
-      - name: Download webOS NDK
-        uses: robinraju/release-downloader@v1.9
-        with:
-          repository: "openlgtv/buildroot-nc4"
-          tag: "webos-b17b4cc"
-          fileName: "arm-webos-linux-gnueabi_sdk-buildroot.tar.gz"
-          out-file-path: "/tmp"
-
       - name: Extract webOS NDK
-        shell: bash
         working-directory: /tmp
         run: |
-          tar xzf arm-webos-linux-gnueabi_sdk-buildroot.tar.gz
+          tar xzf "$RUNNER_TEMP/webos-tools/arm-webos-linux-gnueabi_sdk-buildroot.tar.gz"
           ./arm-webos-linux-gnueabi_sdk-buildroot/relocate-sdk.sh
 
       - name: Build
         env:
           TOOLCHAIN_FILE: /tmp/arm-webos-linux-gnueabi_sdk-buildroot/usr/share/buildroot/toolchainfile.cmake
           CMAKE_POLICY_VERSION_MINIMUM: "3.5"
-        run: ./tools/webos/easy_build.sh -DCMAKE_BUILD_TYPE=$BUILD_TYPE
+        run: ./tools/webos/easy_build.sh "-DCMAKE_BUILD_TYPE=$BUILD_TYPE"
 
       - name: Add Commit Hash Suffix
-        shell: bash
         working-directory: dist
-        run: for file in *.ipk ; do mv $file ${file//_arm/-${GITHUB_SHA:0:8}_arm} ; done
+        run: |
+          for file in *_arm.ipk; do
+            mv "$file" "${file%_arm.ipk}-${GITHUB_SHA:0:8}_arm.ipk"
+          done
 
-      - uses: actions/upload-artifact@v4
+      - name: Compatibility check
+        run: webosbrew-ipk-verify -f markdown -d -o "$GITHUB_STEP_SUMMARY" dist/*.ipk
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: webos-snapshot
           path: dist/*.ipk
+          if-no-files-found: error
 
-      - name: Compatibility Check
-        run: webosbrew-ipk-verify -f markdown -d -o $GITHUB_STEP_SUMMARY dist/*.ipk
+      - name: Prepare release package, checksums and Homebrew feed
+        if: github.ref_type == 'tag'
+        run: bash tools/webos/prepare-release.sh dist release "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$GITHUB_SHA"
 
-  build-raspi:
-    if: false
-    runs-on: ubuntu-20.04
+      - name: Attest the exact release IPK
+        if: github.ref_type == 'tag'
+        id: provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*.ipk
 
+      - name: Include the signed provenance bundle
+        if: github.ref_type == 'tag'
+        env:
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: cp "$BUNDLE" release/provenance.jsonl
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.ref_type == 'tag'
+        with:
+          name: webos-release
+          path: release/
+          if-no-files-found: error
+
+  publish-webos:
+    if: github.ref_type == 'tag'
+    needs: build-webos
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-webos
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          submodules: recursive
+          persist-credentials: false
 
-      - name: Run apt-get update
-        shell: bash
-        run: sudo apt-get -y -qq update
-
-      - name: Prepare Sysroot
-        id: pi-sysroot
-        uses: mariotaku/raspbian-sysroot-action@v1.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          release: bullseye
-          packages: ${{github.workspace}}/deploy/raspbian/sysroot-packages.list
+          name: webos-release
+          path: release/
 
-      - name: Install Build Tools
-        shell: bash
-        # apt-get update was implicitly called, so we don't have to call it here
-        run: sudo apt-get -y -qq install crossbuild-essential-armhf cmake
-
-      - name: Create Build Environment
-        # Some projects don't allow in-source building, so create a separate build directory
-        # We'll use this as our working directory for all subsequent commands
-        run: cmake -E make_directory ${{github.workspace}}/build
-
-      - name: Configure CMake
-        # Use a bash shell, so we can use the same syntax for environment variable
-        # access regardless of the host operating system
-        shell: bash
-        working-directory: ${{github.workspace}}/build
-        # Note the current convention is to use the -S and -B options here to specify source
-        # and build directories, but this is only available with CMake 3.13 and higher.
-        # The CMake binaries on the GitHub Actions machines are (as of this writing) 3.12
-        run: cmake $GITHUB_WORKSPACE -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DTARGET_RASPI=ON
-          -DCMAKE_TOOLCHAIN_FILE=${{steps.pi-sysroot.outputs.cmake-toolchain}}
-
-
-      - name: Build
-        working-directory: ${{github.workspace}}/build
-        shell: bash
-        # Execute the build.  You can specify a specific target with "--target <NAME>"
-        run: |
-          cmake --build . --config $BUILD_TYPE
+      - name: Verify and publish release assets and feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/webos/publish-release.sh release

@@ -52,7 +52,8 @@ find_package(MbedTLS)
 # Use SDL2 for window creation and event handling.
 if (TARGET_WEBOS)
     set(CMAKE_INSTALL_LIBDIR lib/backports)
-    set(SDL2_BACKPORT_REVISION "webOS-2.30.x")
+    # Pin the tested webOS-2.30.x revision for release provenance.
+    set(SDL2_BACKPORT_REVISION "195cc1c52835e9189e13c90b768caeffb0ca9350")
     include(ExternalSDL2BackportForWebOS)
     unset(CMAKE_INSTALL_LIBDIR)
 else ()
