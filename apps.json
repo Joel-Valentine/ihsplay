@@ -1,0 +1,25 @@
+{
+  "packages": [
+    {
+      "id": "com.joel.ihsplay",
+      "title": "IHSplay – Joel",
+      "iconUri": "https://raw.githubusercontent.com/Joel-Valentine/ihsplay/585a7173b6c1c1be3ac3d3ff7a3d368c6d6daf83/deploy/webos/largeIcon.png",
+      "shortDescription": "Steam Remote Play for LG webOS",
+      "manifestUrl": "https://github.com/Joel-Valentine/ihsplay/releases/download/v0.2.13/com.joel.ihsplay.manifest.json",
+      "manifest": {
+        "id": "com.joel.ihsplay",
+        "version": "0.2.13",
+        "type": "native",
+        "title": "IHSplay – Joel",
+        "iconUri": "https://raw.githubusercontent.com/Joel-Valentine/ihsplay/585a7173b6c1c1be3ac3d3ff7a3d368c6d6daf83/deploy/webos/largeIcon.png",
+        "sourceUrl": "https://github.com/Joel-Valentine/ihsplay/tree/585a7173b6c1c1be3ac3d3ff7a3d368c6d6daf83",
+        "ipkUrl": "https://github.com/Joel-Valentine/ihsplay/releases/download/v0.2.13/com.joel.ihsplay_0.2.13-585a7173_arm.ipk",
+        "ipkHash": {
+          "sha256": "9e1196970882e14f9d7dab7be57eefa554715ae00e0a28f79f4b4846e84df78b"
+        },
+        "ipkSize": 1532402,
+        "installedSize": 4154995
+      }
+    }
+  ]
+}
