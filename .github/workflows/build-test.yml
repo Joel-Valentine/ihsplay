@@ -19,6 +19,13 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
+      - name: Test retransmitted and out-of-order packets
+        run: |
+          clang -std=c11 -g -fsanitize=address,undefined -Icore/include -Icore/src \
+            core/tests/session/test_packets_window.c core/src/session/window.c \
+            core/src/session/frame.c core/src/ihs_buffer.c -o "$RUNNER_TEMP/packets-window"
+          "$RUNNER_TEMP/packets-window"
+
       - name: Download ares-cli-rs
         uses: robinraju/release-downloader@v1.9
         with:
