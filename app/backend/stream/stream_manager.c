@@ -143,7 +143,7 @@ IHS_Session *stream_manager_active_session(const stream_manager_t *manager) {
 }
 
 void stream_manager_stop_active(stream_manager_t *manager) {
-    if (manager->state != STREAM_MANAGER_STATE_STREAMING) {
+    if (manager->state != STREAM_MANAGER_STATE_STREAMING || manager->requested_disconnect) {
         return;
     }
     manager->requested_disconnect = true;

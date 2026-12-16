@@ -15,10 +15,6 @@ bool stream_input_handle_key_event(stream_manager_t *manager, const SDL_Keyboard
             }
             return true;
         }
-        case SDL_SCANCODE_WEBOS_BACK: {
-            // TODO: Send ESC key
-            return true;
-        }
     }
 #endif
     if (event->keysym.sym == SDLK_ESCAPE) {

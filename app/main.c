@@ -153,6 +153,20 @@ static void process_events() {
             case SDL_CONTROLLERBUTTONUP:
             case SDL_CONTROLLERDEVICEADDED:
             case SDL_CONTROLLERDEVICEREMOVED: {
+#ifdef __WEBOS__
+                // Back on the TV remote exits the stream even when the overlay is open.
+                // Leave keyboard Escape and controller Back to their normal handlers.
+                if ((event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) &&
+                    (event.key.keysym.scancode == SDL_SCANCODE_WEBOS_BACK ||
+                     event.key.keysym.scancode == SDL_SCANCODE_AC_BACK) &&
+                    stream_manager_is_active(app->stream_manager)) {
+                    if (event.type == SDL_KEYUP) {
+                        commons_log_info("Input", "TV remote Back: returning to the IHSplay dashboard");
+                        stream_manager_stop_active(app->stream_manager);
+                    }
+                    break;
+                }
+#endif
                 bool intercept_by_stream = stream_manager_intercept_event(app->stream_manager, &event);
                 if (!intercept_by_stream) {
                     app_sdl_input_event(app, &event);
