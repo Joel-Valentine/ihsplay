@@ -7,18 +7,35 @@
                /_/            /____/
 ```
 
-IHSplay is an SDL2 based Steam Link Client, primarily targeting webOS TV
-and Raspberry Pi.
+# IHSplay – Joel
 
-The application will be providing a TV remote / gamepad friendly UI, and
-low latency video / audio output, as well as generic mouse / keyboard /
-gamepad support.
+An unofficial webOS fork of [mariotaku/IHSplay](https://github.com/mariotaku/ihsplay), an SDL2 client for Steam Remote Play. This fork is developed on [`webos-controller`](https://github.com/Joel-Valentine/ihsplay/tree/webos-controller). The webOS package ID is `com.joel.ihsplay`, so it can be installed alongside upstream IHSplay without replacing it.
 
----
+## What this fork changes
 
-![Home UI](https://user-images.githubusercontent.com/830358/219081008-e5eb646a-76fa-4683-9869-35e3923618ce.png)
+- **Current Steam pairing:** uses the newer pairing key exchange and remembers the negotiated key separately for each host. Pair once from the fork; it does not depend on the stock app's data.
+- **Recovery from lost and retransmitted packets:** lets audio and video recover when an incomplete frame blocks a channel, and keeps already-consumed retransmits from obstructing later packets in the receive window. These fixes address specific stalls, not all network or Bluetooth problems.
+- **Native DualSense touchpad:** sends the physical click and up to two finger positions to Steam Input as controller data. It does not turn the pad into a mouse or hardcode a game action. Steam Input and the game's layout decide what a press does.
+- **LG remote navigation:** Back during a stream ends that stream and returns to the IHSplay dashboard. Keyboard Escape and controller Back keep their own behavior. The Joel fork is also the target for a Simple Home shortcut (`com.joel.ihsplay`); Simple Home is a separate launcher, not a dependency.
 
-![Streaming Overlay](https://user-images.githubusercontent.com/830358/207047480-8cc96496-4fab-4a0e-8d1a-896183c54a6e.png)
+The fork was tested on an LG webOS TV streaming Satisfactory with a Bluetooth DualSense. The remote Back return and reconnect were verified on-device. The [webOS workflow](https://github.com/Joel-Valentine/ihsplay/actions/workflows/build-test.yml?query=branch%3Awebos-controller) builds an ARM IPK and runs packet-window and native controller report regressions. It does not test Steam's per-game layouts or build Raspberry Pi packages on this branch.
 
+## Install or build
 
-Stay tuned!
+1. Open a successful [webOS build](https://github.com/Joel-Valentine/ihsplay/actions/workflows/build-test.yml?query=branch%3Awebos-controller) and download the `webos-snapshot` artifact. Extract the `com.joel.ihsplay_…_arm.ipk` inside it.
+2. Install the IPK with your webOS developer or Homebrew workflow. Launch **IHSplay – Joel**, pair it with the Steam host using the on-screen PIN, and start streaming.
+3. Optional: point your launcher shortcut at `com.joel.ihsplay` to open this build instead of upstream.
+
+To build locally, clone the branch with recursive submodules and run `./tools/webos/easy_build.sh -DCMAKE_BUILD_TYPE=Release` from the repository root with a webOS ARM SDK and packaging tools installed. Set `TOOLCHAIN_FILE` if your SDK is not in the script's default location. The GitHub workflow is the reference for the toolchain and packaging steps.
+
+## Maintainer and agent notes
+
+- `core` pins [Joel-Valentine/ihslib](https://github.com/Joel-Valentine/ihslib/tree/webos-controller). For a library fix, push the core commit first, then update and push the app's submodule pointer so CI can fetch the exact revision.
+- The click and the coordinate reports are separate things to verify. In Steam's controller tester, check that the location moves without a click and that the click registers. Then check the target game. If Steam sees clicks but no position, inspect the capability reply and negotiated report version before trying a game-specific mapping.
+- `/app/backend/stream/` owns stream input/lifecycle; the main SDL event loop handles the LG remote's Back key. The native touchpad report and feature handshake live in `core`, not in a launcher or keybinding.
+- On the TV, a file named `debug` next to the executable enables `ihsplay.log` on the next launch. Remove the marker when done. Do not publish host key files, logs containing local details, or TV-specific credentials.
+- This fork's controller work, TV verification, and documentation were assisted by **Grok Build using GPT-6.2 Sol**. That does not attribute upstream code or every earlier commit to that model; Git history records their authors.
+
+## Credits
+
+Original IHSplay and IHSlib by [mariotaku](https://github.com/mariotaku). Current-Steam pairing, webOS streaming recovery, and receive-window fixes build on work by [Till Voss](https://github.com/tijavo) and [Conrad Napolitano](https://github.com/cnapolit). The [Steam-Link-PS5 project](https://github.com/jmelovich/steam-link-ps5) provided a reference for the native touchpad report layout and feature-reply behavior. See [LICENSE](LICENSE).
