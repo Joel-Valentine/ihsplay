@@ -9,35 +9,41 @@
 
 // Keep the legends and SDL scancodes in the same order. The host interprets
 // the scancodes using its own keyboard layout (these legends are US QWERTY).
-#define KEYBOARD_KEYS(KEY, ROW) \
-    KEY("`", "~", GRAVE) KEY("1", "!", 1) KEY("2", "@", 2) KEY("3", "#", 3) \
-    KEY("4", "$", 4) KEY("5", "%", 5) KEY("6", "^", 6) KEY("7", "&", 7) \
-    KEY("8", "*", 8) KEY("9", "(", 9) KEY("0", ")", 0) KEY("-", "_", MINUS) \
-    KEY("=", "+", EQUALS) KEY("Backspace", "Backspace", BACKSPACE) ROW() \
-    KEY("Tab", "Tab", TAB) KEY("q", "Q", Q) KEY("w", "W", W) KEY("e", "E", E) KEY("r", "R", R) \
-    KEY("t", "T", T) KEY("y", "Y", Y) KEY("u", "U", U) KEY("i", "I", I) KEY("o", "O", O) KEY("p", "P", P) \
-    KEY("[", "{", LEFTBRACKET) KEY("]", "}", RIGHTBRACKET) KEY("\\", "|", BACKSLASH) ROW() \
-    KEY("Esc", "Esc", ESCAPE) KEY("a", "A", A) KEY("s", "S", S) KEY("d", "D", D) KEY("f", "F", F) \
-    KEY("g", "G", G) KEY("h", "H", H) KEY("j", "J", J) KEY("k", "K", K) KEY("l", "L", L) \
-    KEY(";", ":", SEMICOLON) KEY("'", "\"", APOSTROPHE) KEY("Enter", "Enter", RETURN) ROW() \
-    KEY("Shift", "Shift", LSHIFT) KEY("z", "Z", Z) KEY("x", "X", X) KEY("c", "C", C) KEY("v", "V", V) \
-    KEY("b", "B", B) KEY("n", "N", N) KEY("m", "M", M) KEY(",", "<", COMMA) \
-    KEY(".", ">", PERIOD) KEY("/", "?", SLASH) ROW() \
-    KEY("Done", "Done", UNKNOWN) KEY("Space", "Space", SPACE) KEY("Left", "Left", LEFT) \
-    KEY("Up", "Up", UP) KEY("Down", "Down", DOWN) KEY("Right", "Right", RIGHT)
+#define KEYBOARD_KEYS(K, ROW) \
+    K("`", "~", GRAVE, 1) K("1", "!", 1, 1) K("2", "@", 2, 1) K("3", "#", 3, 1) \
+    K("4", "$", 4, 1) K("5", "%", 5, 1) K("6", "^", 6, 1) K("7", "&", 7, 1) \
+    K("8", "*", 8, 1) K("9", "(", 9, 1) K("0", ")", 0, 1) K("-", "_", MINUS, 1) \
+    K("=", "+", EQUALS, 1) K("Backspace", "Backspace", BACKSPACE, 3) ROW() \
+    K("Tab", "Tab", TAB, 2) K("q", "Q", Q, 1) K("w", "W", W, 1) K("e", "E", E, 1) K("r", "R", R, 1) \
+    K("t", "T", T, 1) K("y", "Y", Y, 1) K("u", "U", U, 1) K("i", "I", I, 1) K("o", "O", O, 1) K("p", "P", P, 1) \
+    K("[", "{", LEFTBRACKET, 1) K("]", "}", RIGHTBRACKET, 1) K("\\", "|", BACKSLASH, 2) ROW() \
+    K("Esc", "Esc", ESCAPE, 2) K("a", "A", A, 1) K("s", "S", S, 1) K("d", "D", D, 1) K("f", "F", F, 1) \
+    K("g", "G", G, 1) K("h", "H", H, 1) K("j", "J", J, 1) K("k", "K", K, 1) K("l", "L", L, 1) \
+    K(";", ":", SEMICOLON, 1) K("'", "\"", APOSTROPHE, 1) K("Enter", "Enter", RETURN, 3) ROW() \
+    K("Shift", "Shift", LSHIFT, 3) K("z", "Z", Z, 1) K("x", "X", X, 1) K("c", "C", C, 1) K("v", "V", V, 1) \
+    K("b", "B", B, 1) K("n", "N", N, 1) K("m", "M", M, 1) K(",", "<", COMMA, 1) \
+    K(".", ">", PERIOD, 1) K("/", "?", SLASH, 2) ROW() \
+    K("Done", "Done", UNKNOWN, 2) K("Space", "Space", SPACE, 7) K("Left", "Left", LEFT, 1) \
+    K("Up", "Up", UP, 1) K("Down", "Down", DOWN, 1) K("Right", "Right", RIGHT, 1)
 
-#define PLAIN_KEY(plain, shifted, code) plain,
-#define SHIFTED_KEY(plain, shifted, code) shifted,
-#define SCANCODE_KEY(plain, shifted, code) SDL_SCANCODE_##code,
+#define PLAIN_KEY(plain, shifted, code, width) plain,
+#define SHIFTED_KEY(plain, shifted, code, width) shifted,
+#define KEY_INDEX(plain, shifted, code, width) OSK_KEY_##code,
+#define SCANCODE_KEY(plain, shifted, code, width) SDL_SCANCODE_##code,
+#define KEY_CTRL(plain, shifted, code, width) width | LV_BTNMATRIX_CTRL_CLICK_TRIG | LV_BTNMATRIX_CTRL_NO_REPEAT,
 #define MAP_ROW() "\n",
 #define NO_ROW()
+enum { KEYBOARD_KEYS(KEY_INDEX, NO_ROW) OSK_KEY_COUNT };
 static const char *plain_map[] = { KEYBOARD_KEYS(PLAIN_KEY, MAP_ROW) "" };
 static const char *shifted_map[] = { KEYBOARD_KEYS(SHIFTED_KEY, MAP_ROW) "" };
-static const SDL_Scancode scancodes[] = { KEYBOARD_KEYS(SCANCODE_KEY, NO_ROW) };
+static const SDL_Scancode scancodes[OSK_KEY_COUNT] = { KEYBOARD_KEYS(SCANCODE_KEY, NO_ROW) };
+static const lv_btnmatrix_ctrl_t key_controls[OSK_KEY_COUNT] = { KEYBOARD_KEYS(KEY_CTRL, NO_ROW) };
 #undef KEYBOARD_KEYS
 #undef PLAIN_KEY
 #undef SHIFTED_KEY
+#undef KEY_INDEX
 #undef SCANCODE_KEY
+#undef KEY_CTRL
 #undef MAP_ROW
 #undef NO_ROW
 
@@ -141,7 +147,7 @@ static void open_keyboard_cb(lv_event_t *e) {
     lv_obj_add_flag(fragment->quit, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(fragment->open_keyboard, LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_height(fragment->base.obj, LV_PCT(42));
-    set_keyboard_map(fragment, 0);
+    set_keyboard_map(fragment, OSK_KEY_Q);
     lv_obj_clear_flag(fragment->keys, LV_OBJ_FLAG_HIDDEN);
     lv_group_focus_obj(fragment->keys);
 }
@@ -163,34 +169,21 @@ bool streaming_overlay_close_keyboard(lv_fragment_t *self) {
 static void set_keyboard_map(streaming_overlay_fragment_t *fragment, uint16_t selected) {
     lv_obj_t *keys = fragment->keys;
     lv_btnmatrix_set_map(keys, fragment->shifted ? shifted_map : plain_map);
-    lv_btnmatrix_clear_btn_ctrl_all(keys, LV_BTNMATRIX_CTRL_CHECKED);
-    lv_btnmatrix_set_btn_ctrl_all(keys, LV_BTNMATRIX_CTRL_CLICK_TRIG | LV_BTNMATRIX_CTRL_NO_REPEAT);
-    for (uint16_t i = 0; i < sizeof(scancodes) / sizeof(*scancodes); i++) {
-        switch (scancodes[i]) {
-            case SDL_SCANCODE_BACKSPACE:
-            case SDL_SCANCODE_RETURN:
-            case SDL_SCANCODE_LSHIFT:
-                lv_btnmatrix_set_btn_width(keys, i, 2);
-                break;
-            case SDL_SCANCODE_SPACE:
-                lv_btnmatrix_set_btn_width(keys, i, 7);
-                break;
-            default:
-                break;
-        }
-        if (scancodes[i] == SDL_SCANCODE_LSHIFT && fragment->shifted) {
-            lv_btnmatrix_set_btn_ctrl(keys, i, LV_BTNMATRIX_CTRL_CHECKED);
-        }
+    lv_btnmatrix_set_ctrl_map(keys, key_controls);
+    if (fragment->shifted) {
+        lv_btnmatrix_set_btn_ctrl(keys, OSK_KEY_LSHIFT, LV_BTNMATRIX_CTRL_CHECKED);
     }
     lv_btnmatrix_set_selected_btn(keys, selected);
 }
 
 static void key_selected_cb(lv_event_t *e) {
     streaming_overlay_fragment_t *fragment = lv_event_get_user_data(e);
-    uint16_t selected = lv_btnmatrix_get_selected_btn(fragment->keys);
-    if (selected >= sizeof(scancodes) / sizeof(*scancodes)) {
+    const uint32_t *button = lv_event_get_param(e);
+    if (!button || *button >= OSK_KEY_COUNT ||
+        !stream_manager_is_overlay_opened(fragment->app->stream_manager)) {
         return;
     }
+    uint16_t selected = (uint16_t) *button;
     SDL_Scancode code = scancodes[selected];
     if (code == SDL_SCANCODE_UNKNOWN) {
         streaming_overlay_close_keyboard(&fragment->base);
@@ -200,10 +193,15 @@ static void key_selected_cb(lv_event_t *e) {
     } else {
         IHS_Session *session = stream_manager_active_session(fragment->app->stream_manager);
         if (session) {
-            if (fragment->shifted) IHS_SessionSendKeyDown(session, SDL_SCANCODE_LSHIFT);
-            IHS_SessionSendKeyDown(session, code);
-            IHS_SessionSendKeyUp(session, code);
-            if (fragment->shifted) IHS_SessionSendKeyUp(session, SDL_SCANCODE_LSHIFT);
+            // Shift is a one-shot chord. Never leave it pressed between UI events.
+            if (!fragment->shifted || IHS_SessionSendKeyDown(session, SDL_SCANCODE_LSHIFT)) {
+                if (IHS_SessionSendKeyDown(session, code)) {
+                    IHS_SessionSendKeyUp(session, code);
+                }
+                if (fragment->shifted) {
+                    IHS_SessionSendKeyUp(session, SDL_SCANCODE_LSHIFT);
+                }
+            }
         }
         if (fragment->shifted) {
             fragment->shifted = false;
