@@ -1,5 +1,6 @@
 #include "streaming_overlay.h"
 #include <limits.h>
+#include <string.h>
 
 #include "lvgl/ext/lv_dir_focus.h"
 #include "lvgl/fonts/bootstrap-icons/symbols.h"
@@ -88,10 +89,12 @@ typedef struct streaming_overlay_fragment_t {
     lv_obj_t *open_keyboard;
     lv_obj_t *quit;
     lv_obj_t *keys;
-    lv_obj_t *shortcuts;
+    lv_obj_t *shortcuts, *ps_hints, *xbox_hints;
     osk_case_t letter_case;
     bool symbols;
+    bool trigger_shift;
     bool playstation;
+    bool have_controller;
     SDL_JoystickID shift_pad, enter_pad, touch_pad, nav_pad;
     lv_timer_t *nav_timer;
     uint32_t nav_key;
@@ -115,6 +118,7 @@ static void resize_overlay_cb(lv_event_t *e);
 static void set_keyboard_map(streaming_overlay_fragment_t *fragment, uint16_t selected);
 static void activate_key(streaming_overlay_fragment_t *fragment, uint16_t selected);
 static void stop_stick_navigation(streaming_overlay_fragment_t *fragment);
+static void show_controller_shortcuts(streaming_overlay_fragment_t *fragment, bool playstation);
 
 const lv_fragment_class_t streaming_overlay_class = {
         .constructor_cb = constructor_cb,
@@ -128,6 +132,93 @@ static void constructor_cb(lv_fragment_t *self, void *args) {
     streaming_overlay_fragment_t *fragment = (streaming_overlay_fragment_t *) self;
     fragment->app = args;
     fragment->shift_pad = fragment->enter_pad = fragment->touch_pad = fragment->nav_pad = -1;
+}
+
+static void draw_face_symbol(lv_event_t *e) {
+    lv_area_t a;
+    lv_obj_get_coords(lv_event_get_target(e), &a);
+    lv_coord_t x = (a.x1 + a.x2) / 2, y = (a.y1 + a.y2) / 2;
+    lv_coord_t d = (a.y2 - a.y1) / 4;
+    bool triangle = lv_event_get_user_data(e) != NULL;
+    lv_point_t points[4] = {
+        {triangle ? x : x - d, y - d}, {x + d, triangle ? y + d : y - d},
+        {triangle ? x - d : x + d, y + d}, {x - d, y + d}
+    };
+    unsigned count = triangle ? 3 : 4;
+    lv_draw_line_dsc_t line;
+    lv_draw_line_dsc_init(&line);
+    line.color = lv_color_white();
+    line.width = LV_MAX(1, LV_DPX(2));
+    for (unsigned i = 0; i < count; ++i) {
+        lv_draw_line(lv_event_get_draw_ctx(e), &line, &points[i], &points[(i + 1) % count]);
+    }
+}
+
+static lv_obj_t *hint_row(lv_obj_t *parent, lv_coord_t gap) {
+    lv_obj_t *row = lv_obj_create(parent);
+    lv_obj_remove_style_all(row);
+    lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, gap, 0);
+    return row;
+}
+
+// Draw PlayStation shapes directly, so they don't depend on the TV's fonts.
+// Xbox face buttons and numbered triggers/sticks get compact keycap badges.
+static void add_hint(lv_obj_t *row, const char *button, const char *action, bool face, bool triangle) {
+    lv_obj_t *hint = hint_row(row, LV_DPX(4));
+    lv_obj_t *badge = lv_obj_create(hint);
+    lv_obj_remove_style_all(badge);
+    lv_obj_clear_flag(badge, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_coord_t width = LV_DPX(22);
+    if (button && !face) {
+        const lv_font_t *font = lv_obj_get_style_text_font(row, 0);
+        width = LV_MAX(width, lv_txt_get_width(button, strlen(button), font, 0, LV_TEXT_FLAG_NONE) + LV_DPX(10));
+    }
+    lv_obj_set_size(badge, width, LV_DPX(22));
+    lv_obj_set_style_radius(badge, face ? LV_RADIUS_CIRCLE : LV_DPX(4), 0);
+    lv_obj_set_style_border_width(badge, LV_MAX(1, LV_DPX(1)), 0);
+    lv_obj_set_style_border_color(badge, lv_color_white(), 0);
+    lv_obj_set_style_bg_color(badge, lv_color_hex(0x243241), 0);
+    lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, 0);
+    if (button) {
+        lv_obj_t *text = lv_label_create(badge);
+        lv_label_set_text_static(text, button);
+        lv_obj_center(text);
+    } else {
+        lv_obj_add_event_cb(badge, draw_face_symbol, LV_EVENT_DRAW_MAIN_END, triangle ? badge : NULL);
+    }
+    if (action) {
+        lv_label_set_text_static(lv_label_create(hint), action);
+    }
+}
+
+static void create_shortcut_hints(streaming_overlay_fragment_t *fragment, lv_obj_t *content) {
+    lv_obj_t *shortcuts = fragment->shortcuts = lv_obj_create(content);
+    lv_obj_remove_style_all(shortcuts);
+    lv_obj_clear_flag(shortcuts, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(shortcuts, LV_PCT(100), LV_DPX(26));
+    lv_obj_align(shortcuts, LV_ALIGN_BOTTOM_MID, 0, 0);
+    if (fragment->app->ui->font.small) lv_obj_set_style_text_font(shortcuts, fragment->app->ui->font.small, 0);
+    lv_obj_set_style_text_color(shortcuts, lv_color_white(), 0);
+    lv_obj_t *ps = fragment->ps_hints = hint_row(shortcuts, LV_DPX(10));
+    lv_obj_center(ps);
+    add_hint(ps, NULL, "Delete", true, false);
+    add_hint(ps, NULL, "Space", true, true);
+    add_hint(ps, "L1/R1", "Cursor", false, false);
+    add_hint(ps, "L2", "Shift", false, false);
+    add_hint(ps, "R2", "Done", false, false);
+    add_hint(ps, "R3", "Symbols", false, false);
+    lv_obj_t *xbox = fragment->xbox_hints = hint_row(shortcuts, LV_DPX(10));
+    lv_obj_center(xbox);
+    add_hint(xbox, "X", "Delete", true, false);
+    add_hint(xbox, "Y", "Space", true, false);
+    add_hint(xbox, "LB/RB", "Cursor", false, false);
+    add_hint(xbox, "L3", "Shift", false, false);
+    add_hint(xbox, "Menu", "Done", false, false);
+    lv_obj_add_flag(shortcuts, LV_OBJ_FLAG_HIDDEN);
 }
 
 static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
@@ -168,13 +259,7 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
         lv_obj_add_flag(keys, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_event_cb(keys, key_selected_cb, LV_EVENT_VALUE_CHANGED, self);
 
-        lv_obj_t *shortcuts = fragment->shortcuts = lv_label_create(content);
-        lv_label_set_text_static(shortcuts, "West: Delete   North: Space   Bumpers: Cursor   Menu: Done");
-        lv_obj_set_width(shortcuts, LV_PCT(100));
-        lv_obj_set_style_text_align(shortcuts, LV_TEXT_ALIGN_CENTER, 0);
-        lv_label_set_long_mode(shortcuts, LV_LABEL_LONG_CLIP);
-        lv_obj_align(shortcuts, LV_ALIGN_BOTTOM_MID, 0, 0);
-        lv_obj_add_flag(shortcuts, LV_OBJ_FLAG_HIDDEN);
+        create_shortcut_hints(fragment, content);
     }
 
     lv_obj_add_event_cb(content, resize_overlay_cb, LV_EVENT_SIZE_CHANGED, self);
@@ -214,7 +299,9 @@ static void open_keyboard_cb(lv_event_t *e) {
     lv_obj_set_height(fragment->base.obj, LV_PCT(42));
     set_keyboard_map(fragment, OSK_KEY_Q);
     lv_obj_clear_flag(fragment->keys, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_clear_flag(fragment->shortcuts, LV_OBJ_FLAG_HIDDEN);
+    if (fragment->have_controller) {
+        show_controller_shortcuts(fragment, fragment->playstation);
+    }
     lv_group_focus_obj(fragment->keys);
 }
 
@@ -225,6 +312,7 @@ bool streaming_overlay_close_keyboard(lv_fragment_t *self) {
     }
     stop_stick_navigation(fragment);
     fragment->letter_case = OSK_LOWER;
+    fragment->trigger_shift = false;
     fragment->symbols = false;
     fragment->touch_pad = -1;
     lv_obj_add_flag(fragment->keys, LV_OBJ_FLAG_HIDDEN);
@@ -244,11 +332,11 @@ static void set_keyboard_map(streaming_overlay_fragment_t *fragment, uint16_t se
         lv_btnmatrix_set_selected_btn(keys, selected);
         return;
     }
-    const char **map = fragment->letter_case == OSK_CAPS ? caps_map :
-                       fragment->letter_case == OSK_SHIFT_ONCE ? shifted_map : plain_map;
+    bool shift = fragment->trigger_shift || fragment->letter_case == OSK_SHIFT_ONCE;
+    const char **map = shift ? shifted_map : fragment->letter_case == OSK_CAPS ? caps_map : plain_map;
     lv_btnmatrix_set_map(keys, map);
     lv_btnmatrix_set_ctrl_map(keys, key_controls);
-    if (fragment->letter_case != OSK_LOWER) {
+    if (shift || fragment->letter_case == OSK_CAPS) {
         lv_btnmatrix_set_btn_ctrl(keys, OSK_KEY_LSHIFT, LV_BTNMATRIX_CTRL_CHECKED);
     }
     lv_btnmatrix_set_selected_btn(keys, selected);
@@ -317,7 +405,8 @@ static void activate_key(streaming_overlay_fragment_t *fragment, uint16_t select
         cycle_case(fragment, selected);
     } else {
         bool letter = code >= SDL_SCANCODE_A && code <= SDL_SCANCODE_Z;
-        bool shifted = fragment->letter_case == OSK_SHIFT_ONCE || (fragment->letter_case == OSK_CAPS && letter);
+        bool shifted = fragment->trigger_shift || fragment->letter_case == OSK_SHIFT_ONCE ||
+                       (fragment->letter_case == OSK_CAPS && letter);
         send_key(fragment, code, shifted);
         if (fragment->letter_case == OSK_SHIFT_ONCE) {
             fragment->letter_case = OSK_LOWER;
@@ -368,10 +457,13 @@ static bool is_playstation(SDL_JoystickID id) {
 }
 
 static void show_controller_shortcuts(streaming_overlay_fragment_t *fragment, bool playstation) {
+    fragment->have_controller = true;
     fragment->playstation = playstation;
-    lv_label_set_text_static(fragment->shortcuts, playstation ?
-                            "Square Delete   Triangle Space   L1/R1 Cursor   L2 Shift   R2 Done   R3 Symbols" :
-                            "X Delete   Y Space   LB/RB Cursor   L3 Shift   Menu Done");
+    lv_obj_add_flag(playstation ? fragment->xbox_hints : fragment->ps_hints, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(playstation ? fragment->ps_hints : fragment->xbox_hints, LV_OBJ_FLAG_HIDDEN);
+    if (!lv_obj_has_flag(fragment->keys, LV_OBJ_FLAG_HIDDEN)) {
+        lv_obj_clear_flag(fragment->shortcuts, LV_OBJ_FLAG_HIDDEN);
+    }
 }
 
 static void stop_stick_navigation(streaming_overlay_fragment_t *fragment) {
@@ -431,6 +523,9 @@ bool streaming_overlay_handle_controller(lv_fragment_t *self, const SDL_Event *e
     streaming_overlay_fragment_t *fragment = (streaming_overlay_fragment_t *) self;
     lv_obj_t *keys = fragment->keys;
     if (!keys || lv_obj_has_flag(keys, LV_OBJ_FLAG_HIDDEN)) {
+        if (keys && event->type == SDL_CONTROLLERBUTTONDOWN) {
+            show_controller_shortcuts(fragment, is_playstation(event->cbutton.which));
+        }
         // A trigger may still be down after Done; don't re-arm it until it
         // actually comes back up, even if the keyboard closes in between.
         if (event->type == SDL_CONTROLLERAXISMOTION && event->caxis.value <= TRIGGER_RELEASE) {
@@ -466,14 +561,18 @@ bool streaming_overlay_handle_controller(lv_fragment_t *self, const SDL_Event *e
             if (*owner < 0 && axis->value >= TRIGGER_PRESS) {
                 *owner = axis->which;
                 if (shift) {
-                    if (fragment->symbols) toggle_symbols(fragment);
-                    cycle_case(fragment, lv_btnmatrix_get_selected_btn(keys));
+                    fragment->trigger_shift = true;
+                    if (!fragment->symbols) set_keyboard_map(fragment, lv_btnmatrix_get_selected_btn(keys));
                 } else {
                     send_key(fragment, SDL_SCANCODE_RETURN, false);
                     streaming_overlay_close_keyboard(self);
                 }
             } else if (*owner == axis->which && axis->value <= TRIGGER_RELEASE) {
                 *owner = -1;
+                if (shift) {
+                    fragment->trigger_shift = false;
+                    if (!fragment->symbols) set_keyboard_map(fragment, lv_btnmatrix_get_selected_btn(keys));
+                }
             }
             return true;
         }
@@ -560,7 +659,11 @@ bool streaming_overlay_handle_controller(lv_fragment_t *self, const SDL_Event *e
 #endif
         case SDL_CONTROLLERDEVICEREMOVED: {
             SDL_JoystickID id = event->cdevice.which;
-            if (fragment->shift_pad == id) fragment->shift_pad = -1;
+            if (fragment->shift_pad == id) {
+                fragment->shift_pad = -1;
+                fragment->trigger_shift = false;
+                if (!fragment->symbols) set_keyboard_map(fragment, lv_btnmatrix_get_selected_btn(keys));
+            }
             if (fragment->enter_pad == id) fragment->enter_pad = -1;
             if (fragment->touch_pad == id) fragment->touch_pad = -1;
             if (fragment->nav_pad == id) stop_stick_navigation(fragment);
