@@ -1,4 +1,6 @@
 #include "streaming_overlay.h"
+#include <limits.h>
+
 #include "lvgl/ext/lv_dir_focus.h"
 #include "lvgl/fonts/bootstrap-icons/symbols.h"
 
@@ -53,8 +55,14 @@ typedef struct streaming_overlay_fragment_t {
     lv_obj_t *open_keyboard;
     lv_obj_t *quit;
     lv_obj_t *keys;
+    lv_obj_t *shortcuts;
     bool shifted;
+    SDL_JoystickID shift_pad, enter_pad, touch_pad;
+    int touch_finger;
+    uint16_t touch_key;
 } streaming_overlay_fragment_t;
+
+enum { TRIGGER_PRESS = 16384, TRIGGER_RELEASE = 8192 };
 
 static void constructor_cb(lv_fragment_t *self, void *args);
 static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container);
@@ -65,6 +73,7 @@ static void key_selected_cb(lv_event_t *e);
 static void menu_nav_cb(lv_event_t *e);
 static void resize_overlay_cb(lv_event_t *e);
 static void set_keyboard_map(streaming_overlay_fragment_t *fragment, uint16_t selected);
+static void activate_key(streaming_overlay_fragment_t *fragment, uint16_t selected);
 
 const lv_fragment_class_t streaming_overlay_class = {
         .constructor_cb = constructor_cb,
@@ -76,6 +85,7 @@ const lv_fragment_class_t streaming_overlay_class = {
 static void constructor_cb(lv_fragment_t *self, void *args) {
     streaming_overlay_fragment_t *fragment = (streaming_overlay_fragment_t *) self;
     fragment->app = args;
+    fragment->shift_pad = fragment->enter_pad = fragment->touch_pad = -1;
 }
 
 static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
@@ -108,13 +118,21 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
         lv_obj_set_dir_focus_obj(open, LV_DIR_LEFT, quit);
 
         lv_obj_t *keys = fragment->keys = lv_btnmatrix_create(content);
-        lv_obj_set_size(keys, LV_PCT(100), LV_PCT(100));
-        lv_obj_center(keys);
+        lv_obj_set_size(keys, LV_PCT(100), LV_PCT(88));
+        lv_obj_align(keys, LV_ALIGN_TOP_MID, 0, 0);
         lv_obj_set_style_text_font(keys, fragment->app->ui->font.body, LV_PART_ITEMS);
         lv_obj_set_style_outline_width(keys, 2, LV_PART_ITEMS | LV_STATE_FOCUS_KEY);
         lv_obj_set_style_outline_color(keys, lv_color_white(), LV_PART_ITEMS | LV_STATE_FOCUS_KEY);
         lv_obj_add_flag(keys, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_event_cb(keys, key_selected_cb, LV_EVENT_VALUE_CHANGED, self);
+
+        lv_obj_t *shortcuts = fragment->shortcuts = lv_label_create(content);
+        lv_label_set_text_static(shortcuts, "L2 Shift   R2 Enter   L1 Backspace   R1 Space");
+        lv_obj_set_width(shortcuts, LV_PCT(100));
+        lv_obj_set_style_text_align(shortcuts, LV_TEXT_ALIGN_CENTER, 0);
+        lv_label_set_long_mode(shortcuts, LV_LABEL_LONG_CLIP);
+        lv_obj_align(shortcuts, LV_ALIGN_BOTTOM_MID, 0, 0);
+        lv_obj_add_flag(shortcuts, LV_OBJ_FLAG_HIDDEN);
     }
 
     lv_obj_add_event_cb(content, resize_overlay_cb, LV_EVENT_SIZE_CHANGED, self);
@@ -149,6 +167,7 @@ static void open_keyboard_cb(lv_event_t *e) {
     lv_obj_set_height(fragment->base.obj, LV_PCT(42));
     set_keyboard_map(fragment, OSK_KEY_Q);
     lv_obj_clear_flag(fragment->keys, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(fragment->shortcuts, LV_OBJ_FLAG_HIDDEN);
     lv_group_focus_obj(fragment->keys);
 }
 
@@ -158,7 +177,9 @@ bool streaming_overlay_close_keyboard(lv_fragment_t *self) {
         return false;
     }
     fragment->shifted = false;
+    fragment->shift_pad = fragment->enter_pad = fragment->touch_pad = -1;
     lv_obj_add_flag(fragment->keys, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(fragment->shortcuts, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(fragment->quit, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(fragment->open_keyboard, LV_OBJ_FLAG_HIDDEN);
     lv_obj_remove_local_style_prop(fragment->base.obj, LV_STYLE_HEIGHT, 0);
@@ -168,9 +189,10 @@ bool streaming_overlay_close_keyboard(lv_fragment_t *self) {
 
 static void set_keyboard_map(streaming_overlay_fragment_t *fragment, uint16_t selected) {
     lv_obj_t *keys = fragment->keys;
-    lv_btnmatrix_set_map(keys, fragment->shifted ? shifted_map : plain_map);
+    bool shifted = fragment->shifted || fragment->shift_pad >= 0;
+    lv_btnmatrix_set_map(keys, shifted ? shifted_map : plain_map);
     lv_btnmatrix_set_ctrl_map(keys, key_controls);
-    if (fragment->shifted) {
+    if (shifted) {
         lv_btnmatrix_set_btn_ctrl(keys, OSK_KEY_LSHIFT, LV_BTNMATRIX_CTRL_CHECKED);
     }
     lv_btnmatrix_set_selected_btn(keys, selected);
@@ -179,11 +201,29 @@ static void set_keyboard_map(streaming_overlay_fragment_t *fragment, uint16_t se
 static void key_selected_cb(lv_event_t *e) {
     streaming_overlay_fragment_t *fragment = lv_event_get_user_data(e);
     const uint32_t *button = lv_event_get_param(e);
-    if (!button || *button >= OSK_KEY_COUNT ||
+    if (button && *button < OSK_KEY_COUNT) {
+        activate_key(fragment, (uint16_t) *button);
+    }
+}
+
+static void send_key(streaming_overlay_fragment_t *fragment, SDL_Scancode code, bool shifted) {
+    IHS_Session *session = stream_manager_active_session(fragment->app->stream_manager);
+    if (!session || (shifted && !IHS_SessionSendKeyDown(session, SDL_SCANCODE_LSHIFT))) {
+        return;
+    }
+    if (IHS_SessionSendKeyDown(session, code)) {
+        IHS_SessionSendKeyUp(session, code);
+    }
+    if (shifted) {
+        IHS_SessionSendKeyUp(session, SDL_SCANCODE_LSHIFT);
+    }
+}
+
+static void activate_key(streaming_overlay_fragment_t *fragment, uint16_t selected) {
+    if (selected >= OSK_KEY_COUNT ||
         !stream_manager_is_overlay_opened(fragment->app->stream_manager)) {
         return;
     }
-    uint16_t selected = (uint16_t) *button;
     SDL_Scancode code = scancodes[selected];
     if (code == SDL_SCANCODE_UNKNOWN) {
         streaming_overlay_close_keyboard(&fragment->base);
@@ -191,21 +231,136 @@ static void key_selected_cb(lv_event_t *e) {
         fragment->shifted = !fragment->shifted;
         set_keyboard_map(fragment, selected);
     } else {
-        IHS_Session *session = stream_manager_active_session(fragment->app->stream_manager);
-        if (session) {
-            // Shift is a one-shot chord. Never leave it pressed between UI events.
-            if (!fragment->shifted || IHS_SessionSendKeyDown(session, SDL_SCANCODE_LSHIFT)) {
-                if (IHS_SessionSendKeyDown(session, code)) {
-                    IHS_SessionSendKeyUp(session, code);
-                }
-                if (fragment->shifted) {
-                    IHS_SessionSendKeyUp(session, SDL_SCANCODE_LSHIFT);
-                }
-            }
-        }
+        // Even when L2 is held, send Shift only around an actual keystroke.
+        send_key(fragment, code, fragment->shifted || fragment->shift_pad >= 0);
         if (fragment->shifted) {
             fragment->shifted = false;
             set_keyboard_map(fragment, selected);
         }
     }
+}
+
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+static uint16_t key_at_touch(lv_obj_t *keys, float x, float y) {
+    if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) {
+        return LV_BTNMATRIX_BTN_NONE;
+    }
+    lv_obj_update_layout(keys);
+    const lv_btnmatrix_t *matrix = (const lv_btnmatrix_t *) keys;
+    lv_coord_t px = (lv_coord_t) (x * (lv_obj_get_width(keys) - 1));
+    lv_coord_t py = (lv_coord_t) (y * (lv_obj_get_height(keys) - 1));
+    uint16_t nearest = LV_BTNMATRIX_BTN_NONE;
+    int best = INT_MAX;
+    // The pinned LVGL exposes its laid-out rectangles in object-relative coordinates.
+    // Use their edges so the wide Space key and narrow letter keys all feel natural.
+    for (uint16_t i = 0; i < matrix->btn_cnt; ++i) {
+        const lv_area_t *area = &matrix->button_areas[i];
+        int dx = LV_MAX(0, LV_MAX(area->x1 - px, px - area->x2));
+        int dy = LV_MAX(0, LV_MAX(area->y1 - py, py - area->y2));
+        int distance = dx + dy;
+        if (distance < best) {
+            nearest = i;
+            best = distance;
+        }
+    }
+    return nearest;
+}
+#endif
+
+bool streaming_overlay_handle_controller(lv_fragment_t *self, const SDL_Event *event) {
+    streaming_overlay_fragment_t *fragment = (streaming_overlay_fragment_t *) self;
+    lv_obj_t *keys = fragment->keys;
+    if (!keys || lv_obj_has_flag(keys, LV_OBJ_FLAG_HIDDEN)) {
+        return false;
+    }
+    switch (event->type) {
+        case SDL_CONTROLLERAXISMOTION: {
+            const SDL_ControllerAxisEvent *axis = &event->caxis;
+            bool shift = axis->axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT;
+            if (!shift && axis->axis != SDL_CONTROLLER_AXIS_TRIGGERRIGHT) {
+                return false;
+            }
+            SDL_JoystickID *owner = shift ? &fragment->shift_pad : &fragment->enter_pad;
+            if (*owner < 0 && axis->value >= TRIGGER_PRESS) {
+                *owner = axis->which;
+                if (!shift) {
+                    send_key(fragment, SDL_SCANCODE_RETURN, false);
+                }
+            } else if (*owner == axis->which && axis->value <= TRIGGER_RELEASE) {
+                *owner = -1;
+            } else {
+                return true;
+            }
+            if (shift) {
+                set_keyboard_map(fragment, lv_btnmatrix_get_selected_btn(keys));
+            }
+            return true;
+        }
+        case SDL_CONTROLLERBUTTONDOWN:
+        case SDL_CONTROLLERBUTTONUP: {
+            SDL_Scancode shortcut;
+            switch (event->cbutton.button) {
+                case SDL_CONTROLLER_BUTTON_X:
+                case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+                    shortcut = SDL_SCANCODE_BACKSPACE;
+                    break;
+                case SDL_CONTROLLER_BUTTON_Y:
+                case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
+                    shortcut = SDL_SCANCODE_SPACE;
+                    break;
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+                case SDL_CONTROLLER_BUTTON_TOUCHPAD:
+                    if (event->type == SDL_CONTROLLERBUTTONDOWN && fragment->touch_pad == event->cbutton.which) {
+                        activate_key(fragment, fragment->touch_key);
+                    }
+                    return true;
+#endif
+                default:
+                    return false;
+            }
+            if (event->type == SDL_CONTROLLERBUTTONDOWN) {
+                send_key(fragment, shortcut, false);
+            }
+            return true;
+        }
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+        case SDL_CONTROLLERTOUCHPADDOWN:
+        case SDL_CONTROLLERTOUCHPADMOTION:
+        case SDL_CONTROLLERTOUCHPADUP: {
+            const SDL_ControllerTouchpadEvent *touch = &event->ctouchpad;
+            if (touch->touchpad != 0) {
+                return false;
+            }
+            if (event->type == SDL_CONTROLLERTOUCHPADDOWN && fragment->touch_pad < 0) {
+                fragment->touch_pad = touch->which;
+                fragment->touch_finger = touch->finger;
+            }
+            if (fragment->touch_pad != touch->which || fragment->touch_finger != touch->finger) {
+                return true;
+            }
+            if (event->type == SDL_CONTROLLERTOUCHPADUP) {
+                fragment->touch_pad = -1;
+            } else {
+                fragment->touch_key = key_at_touch(keys, touch->x, touch->y);
+                if (fragment->touch_key != LV_BTNMATRIX_BTN_NONE) {
+                    lv_group_focus_obj(keys);
+                    lv_obj_add_state(keys, LV_STATE_FOCUS_KEY);
+                    lv_btnmatrix_set_selected_btn(keys, fragment->touch_key);
+                }
+            }
+            return true;
+        }
+#endif
+        case SDL_CONTROLLERDEVICEREMOVED: {
+            SDL_JoystickID id = event->cdevice.which;
+            if (fragment->shift_pad == id) {
+                fragment->shift_pad = -1;
+                set_keyboard_map(fragment, lv_btnmatrix_get_selected_btn(keys));
+            }
+            if (fragment->enter_pad == id) fragment->enter_pad = -1;
+            if (fragment->touch_pad == id) fragment->touch_pad = -1;
+            return false;
+        }
+    }
+    return false;
 }

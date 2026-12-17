@@ -203,9 +203,13 @@ static void obj_will_delete(lv_fragment_t *self, lv_obj_t *obj) {
 }
 
 static bool event_cb(lv_fragment_t *self, int code, void *userdata) {
-    LV_UNUSED(userdata);
     session_fragment_t *fragment = (session_fragment_t *) self;
     switch (code) {
+        case APP_UI_CONTROLLER_INPUT: {
+            const app_ui_event_data_t *data = userdata;
+            return data && fragment->overlay && fragment->overlay->cls == &streaming_overlay_class &&
+                   streaming_overlay_handle_controller(fragment->overlay, data->data1);
+        }
         case APP_UI_REQUEST_OVERLAY: {
             set_overlay_visible(fragment, true);
             return true;
