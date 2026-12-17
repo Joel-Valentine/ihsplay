@@ -217,7 +217,10 @@ static bool event_cb(lv_fragment_t *self, int code, void *userdata) {
         case APP_UI_NAV_BACK: {
             stream_manager_t *stream_manager = fragment->app->stream_manager;
             if (stream_manager_is_overlay_opened(stream_manager)) {
-                stream_manager_set_overlay_opened(stream_manager, false);
+                if (!fragment->overlay || fragment->overlay->cls != &streaming_overlay_class ||
+                    !streaming_overlay_close_keyboard(fragment->overlay)) {
+                    stream_manager_set_overlay_opened(stream_manager, false);
+                }
                 return true;
             }
             return false;
@@ -365,6 +368,7 @@ static void set_overlay_visible(session_fragment_t *fragment, bool visible) {
     } else {
         lv_fragment_manager_remove(fragment->base.child_manager, fragment->overlay);
         fragment->overlay = NULL;
+        stream_manager_set_overlay_height(fragment->app->stream_manager, LV_DPX(100));
     }
 }
 

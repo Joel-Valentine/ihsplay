@@ -232,9 +232,15 @@ bool stream_manager_is_overlay_opened(const stream_manager_t *manager) {
 }
 
 void stream_manager_set_overlay_height(stream_manager_t *manager, int height) {
+    if (height <= 0 || manager->overlay_height == height) {
+        return;
+    }
     manager->overlay_height = height;
     if (manager->media != NULL) {
         stream_media_set_overlay_height(manager->media, height);
+        if (stream_manager_is_overlay_opened(manager)) {
+            stream_media_set_overlay_shown(manager->media, true);
+        }
     }
 }
 

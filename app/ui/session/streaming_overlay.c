@@ -1,4 +1,5 @@
 #include "streaming_overlay.h"
+#include "lvgl/ext/lv_dir_focus.h"
 #include "lvgl/fonts/bootstrap-icons/symbols.h"
 
 #include "app.h"
@@ -6,26 +7,61 @@
 #include "backend/stream_manager.h"
 #include "session.h"
 
+// Keep the legends and SDL scancodes in the same order. The host interprets
+// the scancodes using its own keyboard layout (these legends are US QWERTY).
+#define KEYBOARD_KEYS(KEY, ROW) \
+    KEY("`", "~", GRAVE) KEY("1", "!", 1) KEY("2", "@", 2) KEY("3", "#", 3) \
+    KEY("4", "$", 4) KEY("5", "%", 5) KEY("6", "^", 6) KEY("7", "&", 7) \
+    KEY("8", "*", 8) KEY("9", "(", 9) KEY("0", ")", 0) KEY("-", "_", MINUS) \
+    KEY("=", "+", EQUALS) KEY("Backspace", "Backspace", BACKSPACE) ROW() \
+    KEY("Tab", "Tab", TAB) KEY("q", "Q", Q) KEY("w", "W", W) KEY("e", "E", E) KEY("r", "R", R) \
+    KEY("t", "T", T) KEY("y", "Y", Y) KEY("u", "U", U) KEY("i", "I", I) KEY("o", "O", O) KEY("p", "P", P) \
+    KEY("[", "{", LEFTBRACKET) KEY("]", "}", RIGHTBRACKET) KEY("\\", "|", BACKSLASH) ROW() \
+    KEY("Esc", "Esc", ESCAPE) KEY("a", "A", A) KEY("s", "S", S) KEY("d", "D", D) KEY("f", "F", F) \
+    KEY("g", "G", G) KEY("h", "H", H) KEY("j", "J", J) KEY("k", "K", K) KEY("l", "L", L) \
+    KEY(";", ":", SEMICOLON) KEY("'", "\"", APOSTROPHE) KEY("Enter", "Enter", RETURN) ROW() \
+    KEY("Shift", "Shift", LSHIFT) KEY("z", "Z", Z) KEY("x", "X", X) KEY("c", "C", C) KEY("v", "V", V) \
+    KEY("b", "B", B) KEY("n", "N", N) KEY("m", "M", M) KEY(",", "<", COMMA) \
+    KEY(".", ">", PERIOD) KEY("/", "?", SLASH) ROW() \
+    KEY("Done", "Done", UNKNOWN) KEY("Space", "Space", SPACE) KEY("Left", "Left", LEFT) \
+    KEY("Up", "Up", UP) KEY("Down", "Down", DOWN) KEY("Right", "Right", RIGHT)
+
+#define PLAIN_KEY(plain, shifted, code) plain,
+#define SHIFTED_KEY(plain, shifted, code) shifted,
+#define SCANCODE_KEY(plain, shifted, code) SDL_SCANCODE_##code,
+#define MAP_ROW() "\n",
+#define NO_ROW()
+static const char *plain_map[] = { KEYBOARD_KEYS(PLAIN_KEY, MAP_ROW) "" };
+static const char *shifted_map[] = { KEYBOARD_KEYS(SHIFTED_KEY, MAP_ROW) "" };
+static const SDL_Scancode scancodes[] = { KEYBOARD_KEYS(SCANCODE_KEY, NO_ROW) };
+#undef KEYBOARD_KEYS
+#undef PLAIN_KEY
+#undef SHIFTED_KEY
+#undef SCANCODE_KEY
+#undef MAP_ROW
+#undef NO_ROW
+
 typedef struct streaming_overlay_fragment_t {
     lv_fragment_t base;
     app_t *app;
-    struct {
-    } styles;
+    lv_obj_t *open_keyboard;
+    lv_obj_t *quit;
+    lv_obj_t *keys;
+    bool shifted;
 } streaming_overlay_fragment_t;
 
 static void constructor_cb(lv_fragment_t *self, void *args);
-
-static void destructor_cb(lv_fragment_t *self);
-
 static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container);
-
 static void obj_created_cb(lv_fragment_t *self, lv_obj_t *obj);
-
 static void quit_clicked_cb(lv_event_t *e);
+static void open_keyboard_cb(lv_event_t *e);
+static void key_selected_cb(lv_event_t *e);
+static void menu_nav_cb(lv_event_t *e);
+static void resize_overlay_cb(lv_event_t *e);
+static void set_keyboard_map(streaming_overlay_fragment_t *fragment, uint16_t selected);
 
 const lv_fragment_class_t streaming_overlay_class = {
         .constructor_cb = constructor_cb,
-        .destructor_cb = destructor_cb,
         .create_obj_cb = create_obj_cb,
         .obj_created_cb = obj_created_cb,
         .instance_size = sizeof(streaming_overlay_fragment_t),
@@ -34,10 +70,6 @@ const lv_fragment_class_t streaming_overlay_class = {
 static void constructor_cb(lv_fragment_t *self, void *args) {
     streaming_overlay_fragment_t *fragment = (streaming_overlay_fragment_t *) self;
     fragment->app = args;
-
-}
-
-static void destructor_cb(lv_fragment_t *self) {
 }
 
 static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
@@ -49,23 +81,133 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_style_pad_hor(content, LV_DPX(30), 0);
     lv_obj_add_flag(content, LV_OBJ_FLAG_CLICKABLE);
 
-    lv_obj_t *quit = lv_btn_create(content);
+    lv_obj_t *quit = fragment->quit = lv_btn_create(content);
     lv_obj_set_style_radius(quit, LV_DPX(4), 0);
     lv_obj_add_event_cb(quit, quit_clicked_cb, LV_EVENT_CLICKED, self);
+    lv_obj_add_event_cb(quit, menu_nav_cb, LV_EVENT_KEY, NULL);
     lv_obj_t *quit_label = lv_label_create(quit);
     lv_obj_add_style(quit_label, &fragment->app->ui->styles.action_btn_label, 0);
     lv_label_set_text(quit_label, BS_SYMBOL_POWER);
-
     lv_obj_align(quit, LV_ALIGN_LEFT_MID, 0, 0);
 
+    if (fragment->app->settings->enable_input) {
+        lv_obj_t *open = fragment->open_keyboard = lv_btn_create(content);
+        lv_obj_set_style_radius(open, LV_DPX(4), 0);
+        lv_obj_t *label = lv_label_create(open);
+        lv_label_set_text_static(label, "Keyboard");
+        lv_obj_align_to(open, quit, LV_ALIGN_OUT_RIGHT_MID, LV_DPX(16), 0);
+        lv_obj_add_event_cb(open, open_keyboard_cb, LV_EVENT_CLICKED, self);
+        lv_obj_add_event_cb(open, menu_nav_cb, LV_EVENT_KEY, NULL);
+        lv_obj_set_dir_focus_obj(quit, LV_DIR_RIGHT, open);
+        lv_obj_set_dir_focus_obj(open, LV_DIR_LEFT, quit);
+
+        lv_obj_t *keys = fragment->keys = lv_btnmatrix_create(content);
+        lv_obj_set_size(keys, LV_PCT(100), LV_PCT(100));
+        lv_obj_center(keys);
+        lv_obj_set_style_text_font(keys, fragment->app->ui->font.body, LV_PART_ITEMS);
+        lv_obj_set_style_outline_width(keys, 2, LV_PART_ITEMS | LV_STATE_FOCUS_KEY);
+        lv_obj_set_style_outline_color(keys, lv_color_white(), LV_PART_ITEMS | LV_STATE_FOCUS_KEY);
+        lv_obj_add_flag(keys, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_event_cb(keys, key_selected_cb, LV_EVENT_VALUE_CHANGED, self);
+    }
+
+    lv_obj_add_event_cb(content, resize_overlay_cb, LV_EVENT_SIZE_CHANGED, self);
     return content;
 }
 
 static void obj_created_cb(lv_fragment_t *self, lv_obj_t *obj) {
-
+    (void) obj;
+    streaming_overlay_fragment_t *fragment = (streaming_overlay_fragment_t *) self;
+    lv_group_focus_obj(fragment->open_keyboard ? fragment->open_keyboard : fragment->quit);
 }
 
 static void quit_clicked_cb(lv_event_t *e) {
     streaming_overlay_fragment_t *fragment = lv_event_get_user_data(e);
     stream_manager_stop_active(fragment->app->stream_manager);
+}
+
+static void menu_nav_cb(lv_event_t *e) {
+    lv_obj_focus_dir_by_key(lv_event_get_current_target(e), lv_event_get_key(e));
+}
+
+static void resize_overlay_cb(lv_event_t *e) {
+    streaming_overlay_fragment_t *fragment = lv_event_get_user_data(e);
+    stream_manager_set_overlay_height(fragment->app->stream_manager,
+                                      lv_obj_get_height(lv_event_get_current_target(e)));
+}
+
+static void open_keyboard_cb(lv_event_t *e) {
+    streaming_overlay_fragment_t *fragment = lv_event_get_user_data(e);
+    lv_obj_add_flag(fragment->quit, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(fragment->open_keyboard, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_height(fragment->base.obj, LV_PCT(42));
+    set_keyboard_map(fragment, 0);
+    lv_obj_clear_flag(fragment->keys, LV_OBJ_FLAG_HIDDEN);
+    lv_group_focus_obj(fragment->keys);
+}
+
+bool streaming_overlay_close_keyboard(lv_fragment_t *self) {
+    streaming_overlay_fragment_t *fragment = (streaming_overlay_fragment_t *) self;
+    if (!fragment->keys || lv_obj_has_flag(fragment->keys, LV_OBJ_FLAG_HIDDEN)) {
+        return false;
+    }
+    fragment->shifted = false;
+    lv_obj_add_flag(fragment->keys, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(fragment->quit, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(fragment->open_keyboard, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_local_style_prop(fragment->base.obj, LV_STYLE_HEIGHT, 0);
+    lv_group_focus_obj(fragment->open_keyboard);
+    return true;
+}
+
+static void set_keyboard_map(streaming_overlay_fragment_t *fragment, uint16_t selected) {
+    lv_obj_t *keys = fragment->keys;
+    lv_btnmatrix_set_map(keys, fragment->shifted ? shifted_map : plain_map);
+    lv_btnmatrix_clear_btn_ctrl_all(keys, LV_BTNMATRIX_CTRL_CHECKED);
+    lv_btnmatrix_set_btn_ctrl_all(keys, LV_BTNMATRIX_CTRL_CLICK_TRIG | LV_BTNMATRIX_CTRL_NO_REPEAT);
+    for (uint16_t i = 0; i < sizeof(scancodes) / sizeof(*scancodes); i++) {
+        switch (scancodes[i]) {
+            case SDL_SCANCODE_BACKSPACE:
+            case SDL_SCANCODE_RETURN:
+            case SDL_SCANCODE_LSHIFT:
+                lv_btnmatrix_set_btn_width(keys, i, 2);
+                break;
+            case SDL_SCANCODE_SPACE:
+                lv_btnmatrix_set_btn_width(keys, i, 7);
+                break;
+            default:
+                break;
+        }
+        if (scancodes[i] == SDL_SCANCODE_LSHIFT && fragment->shifted) {
+            lv_btnmatrix_set_btn_ctrl(keys, i, LV_BTNMATRIX_CTRL_CHECKED);
+        }
+    }
+    lv_btnmatrix_set_selected_btn(keys, selected);
+}
+
+static void key_selected_cb(lv_event_t *e) {
+    streaming_overlay_fragment_t *fragment = lv_event_get_user_data(e);
+    uint16_t selected = lv_btnmatrix_get_selected_btn(fragment->keys);
+    if (selected >= sizeof(scancodes) / sizeof(*scancodes)) {
+        return;
+    }
+    SDL_Scancode code = scancodes[selected];
+    if (code == SDL_SCANCODE_UNKNOWN) {
+        streaming_overlay_close_keyboard(&fragment->base);
+    } else if (code == SDL_SCANCODE_LSHIFT) {
+        fragment->shifted = !fragment->shifted;
+        set_keyboard_map(fragment, selected);
+    } else {
+        IHS_Session *session = stream_manager_active_session(fragment->app->stream_manager);
+        if (session) {
+            if (fragment->shifted) IHS_SessionSendKeyDown(session, SDL_SCANCODE_LSHIFT);
+            IHS_SessionSendKeyDown(session, code);
+            IHS_SessionSendKeyUp(session, code);
+            if (fragment->shifted) IHS_SessionSendKeyUp(session, SDL_SCANCODE_LSHIFT);
+        }
+        if (fragment->shifted) {
+            fragment->shifted = false;
+            set_keyboard_map(fragment, selected);
+        }
+    }
 }
