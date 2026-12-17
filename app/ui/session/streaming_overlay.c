@@ -9,22 +9,22 @@
 
 // Keep the legends and SDL scancodes in the same order. The host interprets
 // the scancodes using its own keyboard layout (these legends are US QWERTY).
-#define KEYBOARD_KEYS(K, ROW) \
-    K("`", "~", GRAVE, 1) K("1", "!", 1, 1) K("2", "@", 2, 1) K("3", "#", 3, 1) \
-    K("4", "$", 4, 1) K("5", "%", 5, 1) K("6", "^", 6, 1) K("7", "&", 7, 1) \
-    K("8", "*", 8, 1) K("9", "(", 9, 1) K("0", ")", 0, 1) K("-", "_", MINUS, 1) \
-    K("=", "+", EQUALS, 1) K("Backspace", "Backspace", BACKSPACE, 3) ROW() \
-    K("Tab", "Tab", TAB, 2) K("q", "Q", Q, 1) K("w", "W", W, 1) K("e", "E", E, 1) K("r", "R", R, 1) \
-    K("t", "T", T, 1) K("y", "Y", Y, 1) K("u", "U", U, 1) K("i", "I", I, 1) K("o", "O", O, 1) K("p", "P", P, 1) \
-    K("[", "{", LEFTBRACKET, 1) K("]", "}", RIGHTBRACKET, 1) K("\\", "|", BACKSLASH, 2) ROW() \
-    K("Esc", "Esc", ESCAPE, 2) K("a", "A", A, 1) K("s", "S", S, 1) K("d", "D", D, 1) K("f", "F", F, 1) \
-    K("g", "G", G, 1) K("h", "H", H, 1) K("j", "J", J, 1) K("k", "K", K, 1) K("l", "L", L, 1) \
-    K(";", ":", SEMICOLON, 1) K("'", "\"", APOSTROPHE, 1) K("Enter", "Enter", RETURN, 3) ROW() \
-    K("Shift", "Shift", LSHIFT, 3) K("z", "Z", Z, 1) K("x", "X", X, 1) K("c", "C", C, 1) K("v", "V", V, 1) \
-    K("b", "B", B, 1) K("n", "N", N, 1) K("m", "M", M, 1) K(",", "<", COMMA, 1) \
-    K(".", ">", PERIOD, 1) K("/", "?", SLASH, 2) ROW() \
-    K("Done", "Done", UNKNOWN, 2) K("Space", "Space", SPACE, 7) K("Left", "Left", LEFT, 1) \
-    K("Up", "Up", UP, 1) K("Down", "Down", DOWN, 1) K("Right", "Right", RIGHT, 1)
+#define KEYBOARD_KEYS(KEY, ROW) \
+    KEY("`", "~", GRAVE, 1) KEY("1", "!", 1, 1) KEY("2", "@", 2, 1) KEY("3", "#", 3, 1) \
+    KEY("4", "$", 4, 1) KEY("5", "%", 5, 1) KEY("6", "^", 6, 1) KEY("7", "&", 7, 1) \
+    KEY("8", "*", 8, 1) KEY("9", "(", 9, 1) KEY("0", ")", 0, 1) KEY("-", "_", MINUS, 1) \
+    KEY("=", "+", EQUALS, 1) KEY("Backspace", "Backspace", BACKSPACE, 3) ROW() \
+    KEY("Tab", "Tab", TAB, 2) KEY("q", "Q", Q, 1) KEY("w", "W", W, 1) KEY("e", "E", E, 1) KEY("r", "R", R, 1) \
+    KEY("t", "T", T, 1) KEY("y", "Y", Y, 1) KEY("u", "U", U, 1) KEY("i", "I", I, 1) KEY("o", "O", O, 1) KEY("p", "P", P, 1) \
+    KEY("[", "{", LEFTBRACKET, 1) KEY("]", "}", RIGHTBRACKET, 1) KEY("\\", "|", BACKSLASH, 2) ROW() \
+    KEY("Esc", "Esc", ESCAPE, 2) KEY("a", "A", A, 1) KEY("s", "S", S, 1) KEY("d", "D", D, 1) KEY("f", "F", F, 1) \
+    KEY("g", "G", G, 1) KEY("h", "H", H, 1) KEY("j", "J", J, 1) KEY("k", "K", K, 1) KEY("l", "L", L, 1) \
+    KEY(";", ":", SEMICOLON, 1) KEY("'", "\"", APOSTROPHE, 1) KEY("Enter", "Enter", RETURN, 3) ROW() \
+    KEY("Shift", "Shift", LSHIFT, 3) KEY("z", "Z", Z, 1) KEY("x", "X", X, 1) KEY("c", "C", C, 1) KEY("v", "V", V, 1) \
+    KEY("b", "B", B, 1) KEY("n", "N", N, 1) KEY("m", "M", M, 1) KEY(",", "<", COMMA, 1) \
+    KEY(".", ">", PERIOD, 1) KEY("/", "?", SLASH, 2) ROW() \
+    KEY("Done", "Done", UNKNOWN, 2) KEY("Space", "Space", SPACE, 7) KEY("Left", "Left", LEFT, 1) \
+    KEY("Up", "Up", UP, 1) KEY("Down", "Down", DOWN, 1) KEY("Right", "Right", RIGHT, 1)
 
 #define PLAIN_KEY(plain, shifted, code, width) plain,
 #define SHIFTED_KEY(plain, shifted, code, width) shifted,
