@@ -34,6 +34,7 @@
 #define KEY_INDEX(plain, shifted, code, width) OSK_KEY_##code,
 #define SCANCODE_KEY(plain, shifted, code, width) SDL_SCANCODE_##code,
 #define CAPS_KEY(plain, shifted, code, width) \
+    SDL_SCANCODE_##code == SDL_SCANCODE_LSHIFT ? "CAPS" : \
     (SDL_SCANCODE_##code >= SDL_SCANCODE_A && SDL_SCANCODE_##code <= SDL_SCANCODE_Z ? shifted : plain),
 #define KEY_CTRL(plain, shifted, code, width) width | LV_BTNMATRIX_CTRL_CLICK_TRIG | LV_BTNMATRIX_CTRL_NO_REPEAT,
 #define MAP_ROW() "\n",
@@ -93,18 +94,26 @@ typedef struct streaming_overlay_fragment_t {
     osk_case_t letter_case;
     bool symbols;
     bool trigger_shift;
+    // The held trigger has already typed something, so releasing it isn't a tap.
+    bool shift_used;
+    Uint32 shift_pressed_at;
     bool playstation;
     bool have_controller;
-    SDL_JoystickID shift_pad, enter_pad, touch_pad, nav_pad;
+    SDL_JoystickID left_trigger_pad, right_trigger_pad, touch_pad, nav_pad;
     lv_timer_t *nav_timer;
     uint32_t nav_key;
     int nav_x, nav_y;
     int touch_finger;
     uint16_t touch_key;
+    lv_timer_t *repeat_timer;
+    SDL_JoystickID repeat_pad;
+    Uint8 repeat_button;
+    SDL_Scancode repeat_code;
 } streaming_overlay_fragment_t;
 
 enum { TRIGGER_PRESS = 16384, TRIGGER_RELEASE = 8192 };
 enum { STICK_PRESS = 18000, STICK_RELEASE = 11000, STICK_DELAY = 350, STICK_REPEAT = 85 };
+enum { SHIFT_TAP_MS = 300, KEY_REPEAT_DELAY = 450, KEY_REPEAT = 70 };
 
 static void constructor_cb(lv_fragment_t *self, void *args);
 static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container);
@@ -118,6 +127,7 @@ static void resize_overlay_cb(lv_event_t *e);
 static void set_keyboard_map(streaming_overlay_fragment_t *fragment, uint16_t selected);
 static void activate_key(streaming_overlay_fragment_t *fragment, uint16_t selected);
 static void stop_stick_navigation(streaming_overlay_fragment_t *fragment);
+static void stop_key_repeat(streaming_overlay_fragment_t *fragment);
 static void show_controller_shortcuts(streaming_overlay_fragment_t *fragment, bool playstation);
 
 const lv_fragment_class_t streaming_overlay_class = {
@@ -131,7 +141,8 @@ const lv_fragment_class_t streaming_overlay_class = {
 static void constructor_cb(lv_fragment_t *self, void *args) {
     streaming_overlay_fragment_t *fragment = (streaming_overlay_fragment_t *) self;
     fragment->app = args;
-    fragment->shift_pad = fragment->enter_pad = fragment->touch_pad = fragment->nav_pad = -1;
+    fragment->left_trigger_pad = fragment->right_trigger_pad = fragment->touch_pad = fragment->nav_pad = -1;
+    fragment->repeat_pad = -1;
 }
 
 static void draw_face_symbol(lv_event_t *e) {
@@ -210,13 +221,14 @@ static void create_shortcut_hints(streaming_overlay_fragment_t *fragment, lv_obj
     add_hint(ps, "L1/R1", "Cursor", false, false);
     add_hint(ps, "L2", "Shift", false, false);
     add_hint(ps, "R2", "Done", false, false);
-    add_hint(ps, "R3", "Symbols", false, false);
+    add_hint(ps, "L3", "Symbols", false, false);
     lv_obj_t *xbox = fragment->xbox_hints = hint_row(shortcuts, LV_DPX(10));
     lv_obj_center(xbox);
     add_hint(xbox, "X", "Delete", true, false);
     add_hint(xbox, "Y", "Space", true, false);
     add_hint(xbox, "LB/RB", "Cursor", false, false);
-    add_hint(xbox, "L3", "Shift", false, false);
+    add_hint(xbox, "LS", "Shift", false, false);
+    add_hint(xbox, "LT", "Symbols", false, false);
     add_hint(xbox, "Menu", "Done", false, false);
     lv_obj_add_flag(shortcuts, LV_OBJ_FLAG_HIDDEN);
 }
@@ -275,6 +287,7 @@ static void obj_created_cb(lv_fragment_t *self, lv_obj_t *obj) {
 static void obj_will_delete_cb(lv_fragment_t *self, lv_obj_t *obj) {
     (void) obj;
     stop_stick_navigation((streaming_overlay_fragment_t *) self);
+    stop_key_repeat((streaming_overlay_fragment_t *) self);
 }
 
 static void quit_clicked_cb(lv_event_t *e) {
@@ -311,8 +324,10 @@ bool streaming_overlay_close_keyboard(lv_fragment_t *self) {
         return false;
     }
     stop_stick_navigation(fragment);
+    stop_key_repeat(fragment);
     fragment->letter_case = OSK_LOWER;
     fragment->trigger_shift = false;
+    fragment->shift_used = true;
     fragment->symbols = false;
     fragment->touch_pad = -1;
     lv_obj_add_flag(fragment->keys, LV_OBJ_FLAG_HIDDEN);
@@ -344,6 +359,7 @@ static void set_keyboard_map(streaming_overlay_fragment_t *fragment, uint16_t se
 
 static void toggle_symbols(streaming_overlay_fragment_t *fragment) {
     fragment->symbols = !fragment->symbols;
+    fragment->shift_used = true;
     fragment->letter_case = OSK_LOWER;
     fragment->touch_pad = -1;
     set_keyboard_map(fragment, fragment->symbols ? 0 : OSK_KEY_Q);
@@ -363,6 +379,7 @@ static void key_selected_cb(lv_event_t *e) {
 }
 
 static void send_key(streaming_overlay_fragment_t *fragment, SDL_Scancode code, bool shifted) {
+    fragment->shift_used = true;
     IHS_Session *session = stream_manager_active_session(fragment->app->stream_manager);
     if (!session || (shifted && !IHS_SessionSendKeyDown(session, SDL_SCANCODE_LSHIFT))) {
         return;
@@ -379,6 +396,7 @@ static void activate_key(streaming_overlay_fragment_t *fragment, uint16_t select
     if (!stream_manager_is_overlay_opened(fragment->app->stream_manager)) {
         return;
     }
+    fragment->shift_used = true;
     if (fragment->symbols) {
         if (selected >= sizeof(symbols) / sizeof(*symbols)) {
             return;
@@ -476,6 +494,46 @@ static void stop_stick_navigation(streaming_overlay_fragment_t *fragment) {
     fragment->nav_x = fragment->nav_y = 0;
 }
 
+static void stop_key_repeat(streaming_overlay_fragment_t *fragment) {
+    if (fragment->repeat_timer) {
+        lv_timer_del(fragment->repeat_timer);
+        fragment->repeat_timer = NULL;
+    }
+    fragment->repeat_pad = -1;
+}
+
+static void key_repeat_cb(lv_timer_t *timer) {
+    streaming_overlay_fragment_t *fragment = timer->user_data;
+    lv_timer_set_period(timer, KEY_REPEAT);
+    send_key(fragment, fragment->repeat_code, false);
+}
+
+static void start_key_repeat(streaming_overlay_fragment_t *fragment, const SDL_ControllerButtonEvent *button,
+                             SDL_Scancode code) {
+    stop_key_repeat(fragment);
+    fragment->repeat_pad = button->which;
+    fragment->repeat_button = button->button;
+    fragment->repeat_code = code;
+    send_key(fragment, code, false);
+    fragment->repeat_timer = lv_timer_create(key_repeat_cb, KEY_REPEAT_DELAY, fragment);
+}
+
+// Hold the trigger for temporary Shift. A quick tap instead acts like the on-screen
+// Shift key: next letter only, then Caps Lock, then lowercase.
+static void set_trigger_shift(streaming_overlay_fragment_t *fragment, bool down) {
+    if (down) {
+        if (fragment->symbols) toggle_symbols(fragment);
+        fragment->shift_used = false;
+        fragment->shift_pressed_at = SDL_GetTicks();
+    }
+    fragment->trigger_shift = down;
+    if (!down && !fragment->shift_used && SDL_GetTicks() - fragment->shift_pressed_at < SHIFT_TAP_MS) {
+        cycle_case(fragment, lv_btnmatrix_get_selected_btn(fragment->keys));
+    } else if (!fragment->symbols) {
+        set_keyboard_map(fragment, lv_btnmatrix_get_selected_btn(fragment->keys));
+    }
+}
+
 static void move_highlight(streaming_overlay_fragment_t *fragment) {
     lv_group_focus_obj(fragment->keys);
     lv_obj_add_state(fragment->keys, LV_STATE_FOCUS_KEY);
@@ -529,15 +587,15 @@ bool streaming_overlay_handle_controller(lv_fragment_t *self, const SDL_Event *e
         // A trigger may still be down after Done; don't re-arm it until it
         // actually comes back up, even if the keyboard closes in between.
         if (event->type == SDL_CONTROLLERAXISMOTION && event->caxis.value <= TRIGGER_RELEASE) {
-            if (event->caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT && fragment->shift_pad == event->caxis.which) {
-                fragment->shift_pad = -1;
+            if (event->caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT && fragment->left_trigger_pad == event->caxis.which) {
+                fragment->left_trigger_pad = -1;
             }
-            if (event->caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT && fragment->enter_pad == event->caxis.which) {
-                fragment->enter_pad = -1;
+            if (event->caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT && fragment->right_trigger_pad == event->caxis.which) {
+                fragment->right_trigger_pad = -1;
             }
         } else if (event->type == SDL_CONTROLLERDEVICEREMOVED) {
-            if (fragment->shift_pad == event->cdevice.which) fragment->shift_pad = -1;
-            if (fragment->enter_pad == event->cdevice.which) fragment->enter_pad = -1;
+            if (fragment->left_trigger_pad == event->cdevice.which) fragment->left_trigger_pad = -1;
+            if (fragment->right_trigger_pad == event->cdevice.which) fragment->right_trigger_pad = -1;
         }
         return false;
     }
@@ -547,31 +605,32 @@ bool streaming_overlay_handle_controller(lv_fragment_t *self, const SDL_Event *e
             if (axis->axis == SDL_CONTROLLER_AXIS_LEFTX || axis->axis == SDL_CONTROLLER_AXIS_LEFTY) {
                 return handle_stick(fragment, axis);
             }
-            bool shift = axis->axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT;
-            if (!shift && axis->axis != SDL_CONTROLLER_AXIS_TRIGGERRIGHT) {
+            bool left = axis->axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT;
+            if (!left && axis->axis != SDL_CONTROLLER_AXIS_TRIGGERRIGHT) {
                 return false;
             }
-            if (!is_playstation(axis->which)) {
+            // PlayStation: L2 is Shift and R2 submits. Xbox: LT toggles symbols and RT is unused.
+            bool playstation = is_playstation(axis->which);
+            if (!left && !playstation) {
                 return false;
             }
-            if (!fragment->playstation) {
-                show_controller_shortcuts(fragment, true);
-            }
-            SDL_JoystickID *owner = shift ? &fragment->shift_pad : &fragment->enter_pad;
+            SDL_JoystickID *owner = left ? &fragment->left_trigger_pad : &fragment->right_trigger_pad;
             if (*owner < 0 && axis->value >= TRIGGER_PRESS) {
                 *owner = axis->which;
-                if (shift) {
-                    fragment->trigger_shift = true;
-                    if (!fragment->symbols) set_keyboard_map(fragment, lv_btnmatrix_get_selected_btn(keys));
-                } else {
+                show_controller_shortcuts(fragment, playstation);
+                if (!left) {
                     send_key(fragment, SDL_SCANCODE_RETURN, false);
                     streaming_overlay_close_keyboard(self);
+                } else if (playstation) {
+                    set_trigger_shift(fragment, true);
+                } else {
+                    toggle_symbols(fragment);
                 }
             } else if (*owner == axis->which && axis->value <= TRIGGER_RELEASE) {
                 *owner = -1;
-                if (shift) {
-                    fragment->trigger_shift = false;
-                    if (!fragment->symbols) set_keyboard_map(fragment, lv_btnmatrix_get_selected_btn(keys));
+                // Not set if the keyboard was closed and reopened with the trigger still held.
+                if (left && fragment->trigger_shift) {
+                    set_trigger_shift(fragment, false);
                 }
             }
             return true;
@@ -604,8 +663,9 @@ bool streaming_overlay_handle_controller(lv_fragment_t *self, const SDL_Event *e
                     }
                     return true;
                 case SDL_CONTROLLER_BUTTON_LEFTSTICK:
-                    if (playstation) return false;
-                    if (down) {
+                    if (down && playstation) {
+                        toggle_symbols(fragment);
+                    } else if (down) {
                         if (fragment->symbols) toggle_symbols(fragment);
                         cycle_case(fragment, lv_btnmatrix_get_selected_btn(keys));
                     }
@@ -625,7 +685,10 @@ bool streaming_overlay_handle_controller(lv_fragment_t *self, const SDL_Event *e
                     return false;
             }
             if (down) {
-                send_key(fragment, shortcut, false);
+                start_key_repeat(fragment, &event->cbutton, shortcut);
+            } else if (fragment->repeat_pad == event->cbutton.which &&
+                       fragment->repeat_button == event->cbutton.button) {
+                stop_key_repeat(fragment);
             }
             return true;
         }
@@ -659,14 +722,15 @@ bool streaming_overlay_handle_controller(lv_fragment_t *self, const SDL_Event *e
 #endif
         case SDL_CONTROLLERDEVICEREMOVED: {
             SDL_JoystickID id = event->cdevice.which;
-            if (fragment->shift_pad == id) {
-                fragment->shift_pad = -1;
+            if (fragment->left_trigger_pad == id) {
+                fragment->left_trigger_pad = -1;
                 fragment->trigger_shift = false;
                 if (!fragment->symbols) set_keyboard_map(fragment, lv_btnmatrix_get_selected_btn(keys));
             }
-            if (fragment->enter_pad == id) fragment->enter_pad = -1;
+            if (fragment->right_trigger_pad == id) fragment->right_trigger_pad = -1;
             if (fragment->touch_pad == id) fragment->touch_pad = -1;
             if (fragment->nav_pad == id) stop_stick_navigation(fragment);
+            if (fragment->repeat_pad == id) stop_key_repeat(fragment);
             return false;
         }
     }

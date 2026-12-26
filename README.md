@@ -18,10 +18,23 @@ An unofficial webOS fork of [mariotaku/IHSplay](https://github.com/mariotaku/ihs
 - **Native DualSense touchpad:** sends the physical click and up to two finger positions to Steam Input as controller data. It does not turn the pad into a mouse or hardcode a game action. Steam Input and the game's layout decide what a press does.
 - **LG remote navigation:** Back during a stream ends that stream and returns to the IHSplay dashboard. Keyboard Escape and controller Back keep their own behavior.
 - **On-screen keyboard:** Hold the controller button that already opens the streaming menu (Create/Share on the tested DualSense mapping). Select **Keyboard**, then use the D-pad and Cross, or click with the Magic Remote pointer. **Done** or Circle returns to the streaming menu. The keyboard sends ordinary key presses to the focused game or app on the host. The labels are US QWERTY; the host layout determines what each key types.
-  - **D-pad or left stick** moves the highlight. **Square/X** is Backspace, **Triangle/Y** is Space, and **L1/R1 or LB/RB** move the host text cursor left/right. **Options/Menu** sends Enter and closes the keyboard; **Circle/B** closes it without sending Enter (already-typed text stays on the host).
-  - **PlayStation:** hold **L2** for Shift; release it to return to the previous case. **R2** submits; **R3** switches between letters and symbols. Slide a finger on a supported touchpad to highlight a key, then click the pad or press Cross to type it. Touch alone never types, and the touchpad still behaves normally in-game.
-  - **Xbox-style controllers:** click the **left stick** to cycle Shift/Caps Lock. Select **123** on either layout to open the symbols page.
-  - The shortcut hints show button icons for the controller in use. The on-screen **Shift** key still cycles one-shot Shift, Caps Lock, and lowercase.
+  - The shortcuts depend on the controller, and hints for the one in use appear below the keys:
+
+    | Action | PlayStation | Xbox-style |
+    | --- | --- | --- |
+    | Move the highlight | D-pad / left stick | D-pad / left stick |
+    | Type the highlighted key | Cross | A |
+    | Backspace (hold to repeat) | Square | X |
+    | Space (hold to repeat) | Triangle | Y |
+    | Move the text cursor (hold to repeat) | L1 / R1 | LB / RB |
+    | Shift / Caps Lock | L2 | Left stick click |
+    | Letters / symbols | L3 (or R3) | LT |
+    | Enter and close | R2 or Options | Menu |
+    | Close without Enter | Circle | B |
+
+  - **Shift:** press once to capitalize the next letter, again for Caps Lock, and again for lowercase. The on-screen **Shift** key works the same way and reads **CAPS** while locked. On PlayStation you can also hold **L2** while typing and release it to return to the previous case.
+  - **Touchpad:** slide a finger on a supported touchpad to highlight a key, then click the pad or press Cross to type it. Touch alone never types, and the touchpad still behaves normally in-game.
+  - Closing without Enter leaves already-typed text on the host.
 
 The fork was tested on an LG webOS TV streaming Satisfactory with a Bluetooth DualSense. The remote Back return and reconnect were verified on-device. The [webOS workflow](https://github.com/Joel-Valentine/ihsplay/actions/workflows/build-test.yml?query=branch%3Awebos-controller) builds an ARM IPK and runs packet-window and native controller report regressions. It does not test Steam's per-game layouts or build Raspberry Pi packages on this branch.
 
@@ -35,7 +48,7 @@ https://raw.githubusercontent.com/Joel-Valentine/ihsplay/homebrew-feed/apps.json
 
 Install **IHSplay – Joel**, pair it with the Steam host using the on-screen PIN, and start streaming. The feed points to the exact versioned IPK and its SHA-256. For a manual install, download the `com.joel.ihsplay_…_arm.ipk` from [GitHub Releases](https://github.com/Joel-Valentine/ihsplay/releases) and use your usual webOS developer or Homebrew workflow. Branch builds are available separately as `webos-snapshot` artifacts.
 
-To build locally, clone the branch with recursive submodules and run `./tools/webos/easy_build.sh -DCMAKE_BUILD_TYPE=Release` from the repository root with a webOS ARM SDK and packaging tools installed. Set `TOOLCHAIN_FILE` if your SDK is not in the script's default location. The GitHub workflow is the reference for the toolchain and packaging steps.
+To build locally, clone the branch with recursive submodules and run `./tools/webos/easy_build.sh -DCMAKE_BUILD_TYPE=Release` from the repository root with a webOS ARM SDK and packaging tools installed. Set `TOOLCHAIN_FILE` if your SDK is not in the script's default location. The GitHub workflow runs on every branch push and is the reference for the toolchain and packaging steps.
 
 ## Verify a release before installing
 
@@ -43,7 +56,7 @@ From an empty directory, with a recent GitHub CLI and `shasum` installed, set `t
 
 ```sh
 repo=Joel-Valentine/ihsplay
-tag=v0.2.13
+tag=v0.2.14
 gh release download "$tag" -R "$repo" -p '*.ipk' -p '*.manifest.json' \
   -p apps.json -p SHA256SUMS -p provenance.jsonl
 shasum -a 256 -c SHA256SUMS
@@ -61,7 +74,7 @@ The checksum checks the download; the GitHub-signed attestation binds the IPK by
 - The click and the coordinate reports are separate things to verify. In Steam's controller tester, check that the location moves without a click and that the click registers. Then check the target game. If Steam sees clicks but no position, inspect the capability reply and negotiated report version before trying a game-specific mapping.
 - `/app/backend/stream/` owns stream input/lifecycle; the main SDL event loop handles the LG remote's Back key. The native touchpad report and feature handshake live in `core`, not in a launcher or keybinding.
 - On the TV, a file named `debug` next to the executable enables `ihsplay.log` on the next launch. Remove the marker when done. Do not publish host key files, logs containing local details, or TV-specific credentials.
-- This fork's controller work, TV verification, and documentation were assisted by **Grok Build using GPT-6.2 Sol**. That does not attribute upstream code or every earlier commit to that model; Git history records their authors.
+- This fork's controller work, TV verification, and documentation were assisted by **Grok Build using GPT-6.2 Sol**. The later keyboard shortcut rework (Shift/Caps, symbols, and key repeat), CI update, and matching documentation were assisted by **Claude Code using Claude Opus 5.6**. That does not attribute upstream code or every earlier commit to those models; Git history records their authors.
 
 ## Credits
 
