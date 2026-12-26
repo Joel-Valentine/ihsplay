@@ -11,6 +11,18 @@
 
 An unofficial webOS fork of [mariotaku/IHSplay](https://github.com/mariotaku/ihsplay), an SDL2 client for Steam Remote Play. This fork is developed on [`webos-controller`](https://github.com/Joel-Valentine/ihsplay/tree/webos-controller). The webOS package ID is `com.joel.ihsplay`, so it can be installed alongside upstream IHSplay without replacing it.
 
+## Problems this fork addresses
+
+Try this fork if you use Steam Remote Play (In-Home Streaming) on an LG webOS TV and run into one of these:
+
+- **IHSplay won't pair with the current Steam client.** The fork supports Steam's newer pairing key exchange.
+- **The video or audio freezes after lost network packets and doesn't recover.** The fork fixes specific stalls caused by incomplete frames and retransmitted packets. It can't fix a poor network or Bluetooth connection.
+- **The DualSense (PS5 controller) touchpad doesn't work in Steam games on the TV.** The fork sends touchpad clicks and finger positions to Steam Input.
+- **There's no way to type during a stream.** The fork adds an on-screen keyboard with PlayStation and Xbox controller shortcuts.
+- **Back on the LG remote doesn't return to the IHSplay dashboard.** The fork makes it end the stream and go back there.
+
+See [Install or build](#install-or-build) to add it through Homebrew Channel.
+
 ## What this fork changes
 
 - **Current Steam pairing:** uses the newer pairing key exchange and remembers the negotiated key separately for each host. Pair once from the fork; it does not depend on the stock app's data.
