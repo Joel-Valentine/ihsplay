@@ -117,6 +117,7 @@ static void update(stats_panel_t *panel, const stream_video_stats_t *stats) {
     uint32_t pings = 0, inputs = 0;
     uint64_t ping_sum = 0, input_sum = 0;
     int worst = 0;
+    uint32_t source_gap = 0;
     for (unsigned age = 0; age < slot_count(panel); ++age) {
         const slot_t *slot = slot_at(panel, age);
         if (age < SLOTS_PER_SECOND) {
@@ -135,6 +136,7 @@ static void update(stats_panel_t *panel, const stream_video_stats_t *stats) {
         }
         received += slot->receive.received;
         lost += slot->receive.lost;
+        source_gap = SDL_max(source_gap, slot->receive.maxSourceGap);
         if (slot->receive.frames) worst = SDL_max(worst, slot->late);
     }
     duration = SDL_max(duration, 1);
@@ -166,9 +168,10 @@ static void update(stats_panel_t *panel, const stream_video_stats_t *stats) {
     } else {
         SDL_strlcpy(delay_text, "Delay: ?", sizeof(delay_text));
     }
-    lv_label_set_text_fmt(panel->detail, "Slowest frame: %d ms late\n%dp %s   TV decode: %s\nPing: %s   Target: %s\n"
-                                         "%s   Repairs: %u", worst, stats->height, stats->hevc ? "HEVC" : "H.264",
-                          decode_text, ping_text, target_text, delay_text, panel->recoveries);
+    lv_label_set_text_fmt(panel->detail, "Slowest frame: %d ms late\nPC gap: %d ms   Repairs: %u\n%dp %s   TV decode: %s\n"
+                                         "Ping: %s   Target: %s\n%s", worst, to_ms(source_gap), panel->recoveries,
+                          stats->height, stats->hevc ? "HEVC" : "H.264",
+                          decode_text, ping_text, target_text, delay_text);
     if (strcmp(lv_label_get_text(panel->source), stats->source.encoder) != 0) {
         lv_label_set_text(panel->source, stats->source.encoder);
     }
@@ -199,7 +202,7 @@ static void tick_cb(lv_timer_t *timer) {
         panel->ping = -1;
         panel->last_tick = now;
         lv_label_set_text_static(panel->summary, "Measuring...");
-        lv_label_set_text_static(panel->detail, "\n\n\n");
+        lv_label_set_text_static(panel->detail, "\n\n\n\n");
         lv_label_set_text_static(panel->source, "");
         return;
     }
