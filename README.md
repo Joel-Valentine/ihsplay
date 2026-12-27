@@ -21,7 +21,7 @@ The streaming and pairing fixes in this fork were written by others:
 - [Simone Caronni](https://github.com/scaronni) wrote the library support for pairing with current Steam ([mariotaku/ihslib#4](https://github.com/mariotaku/ihslib/pull/4)).
 - [Cameron Napolitano](https://github.com/cnapolit) maintains the library fork this one builds on, which carries that pairing code and adds other session and controller fixes.
 
-This fork combines that work and adds native DualSense touchpad support, the on-screen keyboard, a controller mouse mode, LG remote Back handling, and verified releases.
+This fork combines that work and adds native DualSense touchpad support, the on-screen keyboard, a controller mouse mode, live stream stats, LG remote Back handling, and verified releases.
 
 ## Problems this fork addresses
 
@@ -32,6 +32,7 @@ Try this fork if you use Steam Remote Play (In-Home Streaming) on an LG webOS TV
 - **The DualSense (PS5 controller) touchpad doesn't work in Steam games on the TV.** The fork sends touchpad clicks and finger positions to Steam Input.
 - **There's no way to type during a stream.** The fork adds an on-screen keyboard with PlayStation and Xbox controller shortcuts.
 - **A launcher or Windows pop-up ignores the controller.** The fork adds a mouse mode that moves the host's pointer with the controller.
+- **The picture is soft, or stutters and you can't tell why.** The fork can go past the original 30 Mbps limit, and shows live stream stats.
 - **Back on the LG remote doesn't return to the IHSplay dashboard.** The fork makes it end the stream and go back there.
 
 See [Install or build](#install-or-build) to add it through Homebrew Channel.
@@ -71,16 +72,20 @@ See [Install or build](#install-or-build) to add it through Homebrew Channel.
     | Leave mouse mode | Circle | B |
 
   - The streaming menu still opens while mouse mode is on, so you can click a text box and then open the keyboard to type in it.
-- **Stream stats:** open the streaming menu and select the graph icon to show a small panel in the bottom left while you play. It hides while the menu or keyboard is open.
-  - It shows the frame rate, bitrate, lost video, resolution, codec, and the TV's decode delay if the TV reports it. On some TVs, the decode delay is an estimate.
-  - The graph covers the last 10 seconds and shows how late frames arrived, compared with the quickest one of the 10 seconds before. Low blue bars are good, amber is 10 ms or more, and red is 30 ms or more or lost video. The faint lines mark 10 and 30 ms, and a bar never changes once it is drawn. Gaps mean the host sent no frames, which is normal for a still picture.
-  - **PC gap** is the longest wait between two frames made by the host in the last 10 seconds. At 60 FPS it is normally about 17 ms, so 33 ms or more in a game means the host made a frame late or skipped one. A still picture has long gaps too.
-  - **Ping** is how long the host takes to confirm a message. **Target** is the bitrate Steam aims for, and it can drop if Steam lowers the quality. **Repairs** counts how often the video broke and needed a fresh picture since you opened the panel.
-  - **Delay** adds ping and decode delay. The real delay is higher, because the host's part isn't included. Controller input can't be timed all the way through, but moving the mouse can show a measured **Mouse delay** if the host supports it.
-  - The last line is how the host captures and encodes the picture, in the host's own words.
-  - Spikes often point to the network. A high decode delay points to the TV.
+- **Bitrate:** select **Bitrate** on the main screen to choose up to 30 (default), 50, 75, or 100 Mbps, or Automatic. It applies from the next stream. If the picture stutters or breaks up, choose a lower one.
+- **Stream stats:** open the streaming menu and select the graph icon. The panel stays in the bottom left while you play.
 
-The fork was tested on an LG webOS TV streaming Satisfactory with a Bluetooth DualSense. The remote Back return and reconnect were verified on-device. The [webOS workflow](https://github.com/Joel-Valentine/ihsplay/actions/workflows/build-test.yml?query=branch%3Awebos-controller) builds an ARM IPK and runs packet-window and native controller report regressions. It does not test Steam's per-game layouts or build Raspberry Pi packages on this branch.
+    | Reading | Meaning |
+    | --- | --- |
+    | Graph | How late frames arrived over the last 10 seconds. Blue is good, amber is 10 ms or more, red is 30 ms or more or lost video. Gaps are normal for a still picture. |
+    | PC gap | Longest wait between two frames from the PC. About 17 ms is normal at 60 FPS. 33 ms or more in a game means the PC was late. |
+    | TV decode | The TV's decoding delay, if it reports one. Some TVs only estimate it. |
+    | Ping / Target | Network round trip, and the bitrate Steam is aiming for. |
+    | Repairs | Times the video broke and needed a fresh picture since you opened the panel. |
+    | Delay | Ping plus TV decode. The real delay is higher, because the PC's part isn't included. |
+    | Last line | How the PC captures and encodes the picture. |
+
+The fork was tested on an LG webOS TV streaming Satisfactory with a Bluetooth DualSense. The remote Back return and reconnect were verified on-device. The [webOS workflow](https://github.com/Joel-Valentine/ihsplay/actions/workflows/build-test.yml?query=branch%3Awebos-controller) builds an ARM IPK and runs the streaming library's tests. It does not test Steam's per-game layouts or build Raspberry Pi packages on this branch.
 
 ## Install or build
 
@@ -118,7 +123,7 @@ The checksum checks the download; the GitHub-signed attestation binds the IPK by
 - The click and the coordinate reports are separate things to verify. In Steam's controller tester, check that the location moves without a click and that the click registers. Then check the target game. If Steam sees clicks but no position, inspect the capability reply and negotiated report version before trying a game-specific mapping.
 - `/app/backend/stream/` owns stream input/lifecycle; the main SDL event loop handles the LG remote's Back key. The native touchpad report and feature handshake live in `core`, not in a launcher or keybinding.
 - On the TV, a file named `debug` next to the executable enables `ihsplay.log` on the next launch. Remove the marker when done. Do not publish host key files, logs containing local details, or TV-specific credentials.
-- This fork's controller work, TV verification, and documentation were assisted by **Grok Build using GPT-6.2 Sol**. The later keyboard rework (shortcuts, key repeat, appearance, and touchpad dot), mouse mode, CI update, and matching documentation were assisted by **Claude Code using Claude Opus 5.6**. That does not attribute upstream code or every earlier commit to those models; Git history records their authors.
+- This fork's controller work, TV verification, and documentation were assisted by **Grok Build using GPT-6.2 Sol**. The later keyboard rework (shortcuts, key repeat, appearance, and touchpad dot), mouse mode, stream stats, bitrate setting, CI update, and matching documentation were assisted by **Claude Code using Claude Opus 5.6**. That does not attribute upstream code or every earlier commit to those models; Git history records their authors.
 
 ## Credits
 

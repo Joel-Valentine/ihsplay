@@ -1,25 +1,15 @@
 #include "host_keys.h"
 
 #include <stdio.h>
-#include <string.h>
 #include <sys/stat.h>
 
-#include <SDL.h>
-
 #include "logging.h"
+#include "settings/pref_path.h"
 
 static bool host_key_path(uint64_t client_id, char *path, size_t path_len) {
-    char *pref_path = SDL_GetPrefPath("mariotaku", "ihsplay");
-    if (pref_path == NULL) {
-        commons_log_error("HostKeys", "Can't get preference path: %s", SDL_GetError());
-        return false;
-    }
-    // SDL for webOS returns the app directory without the trailing separator other platforms have.
-    size_t pref_len = strlen(pref_path);
-    const char *sep = pref_len > 0 && pref_path[pref_len - 1] == '/' ? "" : "/";
-    int len = snprintf(path, path_len, "%s%shostkey_%016llx.bin", pref_path, sep, (unsigned long long) client_id);
-    SDL_free(pref_path);
-    return len > 0 && (size_t) len < path_len;
+    char name[48];
+    snprintf(name, sizeof(name), "hostkey_%016llx.bin", (unsigned long long) client_id);
+    return app_pref_path(name, path, path_len);
 }
 
 bool host_keys_load(uint64_t client_id, uint8_t key[HOST_KEY_SIZE]) {

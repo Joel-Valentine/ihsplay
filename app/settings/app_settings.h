@@ -10,6 +10,8 @@ typedef struct os_info_t os_info_t;
 typedef struct app_settings_t {
     bool enable_input;
     bool relmouse;
+    /** Limit for the host in kbps, see bitrate.h */
+    int max_bitrate;
     /** The pointer references to modules */
     const char *audio_driver;
     /** The pointer references to modules */

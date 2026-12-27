@@ -18,6 +18,7 @@
 #include "lvgl/theme.h"
 #include "ui/connection/connection_fragment.h"
 #include "backend/input_manager.h"
+#include "settings/bitrate.h"
 
 typedef struct launcher_fragment {
     lv_fragment_t base;
@@ -30,6 +31,7 @@ typedef struct launcher_fragment {
     lv_obj_t *nav_content;
     lv_obj_t *selected_host;
     lv_obj_t *gamepads;
+    lv_obj_t *bitrate;
 
     uint64_t selected_host_id;
 
@@ -67,6 +69,10 @@ static void open_settings(lv_event_t *e);
 static void open_support(lv_event_t *e);
 
 static void select_host(lv_event_t *e);
+
+static void next_bitrate(lv_event_t *e);
+
+static void bitrate_update(launcher_fragment *fragment);
 
 static void request_session(lv_event_t *e);
 
@@ -177,6 +183,11 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_t *gamepads = launch_option_create_label_action(fragment, BS_SYMBOL_CONTROLLER, NULL);
     fragment->gamepads = gamepads;
 
+    lv_obj_t *bitrate = launch_option_create_label_action(fragment, BS_SYMBOL_GRAPH_UP, NULL);
+    fragment->bitrate = bitrate;
+    lv_obj_add_event_cb(bitrate, next_bitrate, LV_EVENT_CLICKED, fragment);
+    bitrate_update(fragment);
+
     lv_obj_set_dir_focus_obj(btn_settings, LV_DIR_RIGHT, btn_support);
     lv_obj_set_dir_focus_obj(btn_settings, LV_DIR_BOTTOM, btn_play);
     lv_obj_set_dir_focus_obj(btn_support, LV_DIR_RIGHT, btn_quit);
@@ -194,6 +205,10 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
 
     lv_obj_set_dir_focus_obj(gamepads, LV_DIR_LEFT, btn_play);
     lv_obj_set_dir_focus_obj(gamepads, LV_DIR_TOP, selected_host);
+    lv_obj_set_dir_focus_obj(gamepads, LV_DIR_BOTTOM, bitrate);
+
+    lv_obj_set_dir_focus_obj(bitrate, LV_DIR_LEFT, btn_play);
+    lv_obj_set_dir_focus_obj(bitrate, LV_DIR_TOP, gamepads);
 
     return win;
 }
@@ -313,6 +328,24 @@ static void open_support(lv_event_t *e) {
 static void select_host(lv_event_t *e) {
     launcher_fragment *fragment = lv_event_get_user_data(e);
     app_ui_push_fragment(fragment->app->ui, &hosts_fragment_class, fragment);
+}
+
+static void next_bitrate(lv_event_t *e) {
+    launcher_fragment *fragment = lv_event_get_user_data(e);
+    app_settings_t *settings = fragment->app->settings;
+    settings->max_bitrate = bitrate_next(settings->max_bitrate);
+    bitrate_save(settings->max_bitrate);
+    bitrate_update(fragment);
+}
+
+static void bitrate_update(launcher_fragment *fragment) {
+    int kbps = fragment->app->settings->max_bitrate;
+    lv_obj_t *label = launch_option_get_label(fragment->bitrate);
+    if (kbps == BITRATE_AUTOMATIC) {
+        lv_label_set_text_static(label, "Bitrate: Automatic");
+    } else {
+        lv_label_set_text_fmt(label, "Bitrate: up to %d Mbps", kbps / 1000);
+    }
 }
 
 static void request_session(lv_event_t *e) {

@@ -1,6 +1,7 @@
 #include <string.h>
 
 #include "app_settings.h"
+#include "bitrate.h"
 
 #include "ss4s_modules.h"
 
@@ -15,6 +16,7 @@ void app_settings_init(app_settings_t *settings, const os_info_t *os_info) {
         commons_log_error("SS4S", "Can't load modules list: %s", strerror(errno));
     }
     settings->enable_input = true;
+    settings->max_bitrate = bitrate_load();
 #ifdef __WEBOS__
     // The Magic Remote is an absolute pointer: forward its position and keep webOS' own pointer visible.
     settings->relmouse = false;

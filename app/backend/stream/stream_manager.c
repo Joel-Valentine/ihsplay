@@ -357,6 +357,7 @@ static void session_configuring(IHS_Session *session, IHS_SessionConfig *config,
     stream_manager_t *manager = (stream_manager_t *) context;
     assert (manager->media != NULL);
     config->enableHevc = stream_media_supports_hevc(manager->media);
+    config->maxBitrateKbps = manager->app->settings->max_bitrate;
 }
 
 static void session_connected(IHS_Session *session, void *context) {
