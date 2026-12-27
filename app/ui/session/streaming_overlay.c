@@ -26,8 +26,8 @@
     KEY("Shift", "Shift", LSHIFT, 3) KEY("z", "Z", Z, 1) KEY("x", "X", X, 1) KEY("c", "C", C, 1) KEY("v", "V", V, 1) \
     KEY("b", "B", B, 1) KEY("n", "N", N, 1) KEY("m", "M", M, 1) KEY(",", "<", COMMA, 1) \
     KEY(".", ">", PERIOD, 1) KEY("/", "?", SLASH, 2) ROW() \
-    KEY("Done", "Done", UNKNOWN, 2) KEY("123", "123", MODE, 2) KEY("Space", "Space", SPACE, 7) KEY("Left", "Left", LEFT, 1) \
-    KEY("Up", "Up", UP, 1) KEY("Down", "Down", DOWN, 1) KEY("Right", "Right", RIGHT, 1)
+    KEY("Done", "Done", UNKNOWN, 3) KEY("123", "123", MODE, 2) KEY("Space", "Space", SPACE, 7) KEY("Left", "Left", LEFT, 2) \
+    KEY("Up", "Up", UP, 2) KEY("Down", "Down", DOWN, 2) KEY("Right", "Right", RIGHT, 2)
 
 #define PLAIN_KEY(plain, shifted, code, width) plain,
 #define SHIFTED_KEY(plain, shifted, code, width) shifted,
@@ -245,6 +245,28 @@ static void create_shortcut_hints(streaming_overlay_fragment_t *fragment, lv_obj
     lv_obj_add_flag(shortcuts, LV_OBJ_FLAG_HIDDEN);
 }
 
+static void style_keys(lv_obj_t *keys, const lv_font_t *font) {
+    const lv_style_selector_t item = LV_PART_ITEMS, checked = LV_PART_ITEMS | LV_STATE_CHECKED,
+            focused = LV_PART_ITEMS | LV_STATE_FOCUS_KEY, pressed = LV_PART_ITEMS | LV_STATE_PRESSED;
+    lv_obj_set_style_pad_ver(keys, LV_DPX(4), 0);
+    lv_obj_set_style_pad_gap(keys, LV_DPX(5), 0);
+    lv_obj_set_style_text_font(keys, font, item);
+    lv_obj_set_style_text_color(keys, lv_color_white(), item);
+    lv_obj_set_style_radius(keys, LV_DPX(4), item);
+    lv_obj_set_style_bg_color(keys, lv_color_hex(0x2b3a4a), item);
+    lv_obj_set_style_bg_opa(keys, LV_OPA_COVER, item);
+    lv_obj_set_style_border_width(keys, LV_MAX(1, LV_DPX(1)), item);
+    lv_obj_set_style_border_color(keys, lv_color_hex(0x6b7f94), item);
+    // Shift and Caps Lock
+    lv_obj_set_style_bg_color(keys, lv_color_hex(0x0f5f86), checked);
+    lv_obj_set_style_border_color(keys, lv_color_hex(0x5cc4f2), checked);
+    // The highlighted key
+    lv_obj_set_style_bg_color(keys, lv_color_hex(0x1387b8), focused);
+    lv_obj_set_style_border_color(keys, lv_color_white(), focused);
+    lv_obj_set_style_border_width(keys, LV_DPX(2), focused);
+    lv_obj_set_style_bg_color(keys, lv_color_hex(0x0c5c7f), pressed);
+}
+
 static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     streaming_overlay_fragment_t *fragment = (streaming_overlay_fragment_t *) self;
     lv_fragment_t *session_fragment = lv_fragment_get_parent(self);
@@ -275,11 +297,9 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
         lv_obj_set_dir_focus_obj(open, LV_DIR_LEFT, quit);
 
         lv_obj_t *keys = fragment->keys = lv_btnmatrix_create(content);
-        lv_obj_set_size(keys, LV_PCT(100), LV_PCT(88));
+        lv_obj_set_size(keys, LV_PCT(100), LV_PCT(87));
         lv_obj_align(keys, LV_ALIGN_TOP_MID, 0, 0);
-        lv_obj_set_style_text_font(keys, fragment->app->ui->font.body, LV_PART_ITEMS);
-        lv_obj_set_style_outline_width(keys, 2, LV_PART_ITEMS | LV_STATE_FOCUS_KEY);
-        lv_obj_set_style_outline_color(keys, lv_color_white(), LV_PART_ITEMS | LV_STATE_FOCUS_KEY);
+        style_keys(keys, fragment->app->ui->font.body);
         lv_obj_add_flag(keys, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_event_cb(keys, key_selected_cb, LV_EVENT_VALUE_CHANGED, self);
 
@@ -322,6 +342,8 @@ static void open_keyboard_cb(lv_event_t *e) {
     lv_obj_add_flag(fragment->quit, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(fragment->open_keyboard, LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_height(fragment->base.obj, LV_PCT(42));
+    lv_obj_set_style_bg_color(fragment->base.obj, lv_color_hex(0x111a24), 0);
+    lv_obj_set_style_bg_opa(fragment->base.obj, LV_OPA_COVER, 0);
     set_keyboard_map(fragment, OSK_KEY_Q);
     lv_obj_clear_flag(fragment->keys, LV_OBJ_FLAG_HIDDEN);
     if (fragment->have_controller) {
@@ -347,6 +369,8 @@ bool streaming_overlay_close_keyboard(lv_fragment_t *self) {
     lv_obj_clear_flag(fragment->quit, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(fragment->open_keyboard, LV_OBJ_FLAG_HIDDEN);
     lv_obj_remove_local_style_prop(fragment->base.obj, LV_STYLE_HEIGHT, 0);
+    lv_obj_remove_local_style_prop(fragment->base.obj, LV_STYLE_BG_COLOR, 0);
+    lv_obj_remove_local_style_prop(fragment->base.obj, LV_STYLE_BG_OPA, 0);
     lv_group_focus_obj(fragment->open_keyboard);
     return true;
 }
