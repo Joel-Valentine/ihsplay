@@ -165,8 +165,9 @@ static void draw_face_symbol(lv_event_t *e) {
     bool triangle = lv_event_get_user_data(e) != NULL;
     if (triangle) {
         for (lv_coord_t row = 0; row < size; ++row) {
-            fill_rect(ctx, x - row / 2, top + row, stroke, 1);
-            fill_rect(ctx, x + row / 2 - stroke + 1, top + row, stroke, 1);
+            lv_coord_t half = row / 2, w = LV_MIN(stroke, 2 * half + 1);
+            fill_rect(ctx, x - half, top + row, w, 1);
+            fill_rect(ctx, x + half - w + 1, top + row, w, 1);
         }
     } else {
         fill_rect(ctx, left, top, size, stroke);
