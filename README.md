@@ -18,7 +18,8 @@ The streaming and pairing fixes in this fork were written by others:
 - [mariotaku](https://github.com/mariotaku) created IHSplay and IHSlib.
 - [Till Voss](https://github.com/tijavo) fixed video and audio stalling after a lost packet, and brought current-Steam pairing to the webOS app.
 - [Andre Lima](https://github.com/andreCLima) fixed resent packets blocking the receive window, with a regression test.
-- [Cameron Napolitano](https://github.com/cnapolit) wrote the library support for pairing with current Steam, plus other session and controller fixes.
+- [Simone Caronni](https://github.com/scaronni) wrote the library support for pairing with current Steam ([mariotaku/ihslib#4](https://github.com/mariotaku/ihslib/pull/4)).
+- [Cameron Napolitano](https://github.com/cnapolit) maintains the library fork this one builds on, which carries that pairing code and adds other session and controller fixes.
 
 This fork combines that work and adds native DualSense touchpad support, the on-screen keyboard, LG remote Back handling, and verified releases.
 
