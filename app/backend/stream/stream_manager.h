@@ -52,6 +52,7 @@ bool stream_manager_set_overlay_opened(stream_manager_t *manager, bool opened);
 
 typedef struct stream_video_stats_t {
     IHS_VideoReceiveStats receive;
+    IHS_VideoSourceInfo source;
     int width, height;
     bool hevc;
     int decode_latency_us;

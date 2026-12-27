@@ -2,6 +2,7 @@
 
 #include <SDL.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "app.h"
 #include "backend/stream_manager.h"
@@ -18,13 +19,16 @@ typedef struct slot_t {
 
 struct stats_panel_t {
     app_t *app;
-    lv_obj_t *root, *summary, *detail, *graph;
+    lv_obj_t *root, *summary, *detail, *source, *graph;
     lv_timer_t *timer;
     bool active;
     slot_t slots[SLOT_COUNT];
     // Slots since the panel was shown. The latest is at (total - 1) % SLOT_COUNT.
     unsigned total;
     int32_t baseline;
+    unsigned recoveries;
+    // Last measured values in milliseconds, or -1
+    int ping, input_delay;
     Uint32 last_tick;
 };
 
@@ -40,6 +44,18 @@ static const slot_t *slot_at(const stats_panel_t *panel, unsigned age) {
 /** How much later the slowest frame arrived than the quickest one on the graph. */
 static int late_ms(const stats_panel_t *panel, const slot_t *slot) {
     return (int) (((int64_t) (slot->receive.maxTransit - panel->baseline) * 1000 + 32768) / 65536);
+}
+
+static int to_ms(uint64_t ticks) {
+    return (int) ((ticks * 1000 + 32768) / 65536);
+}
+
+static void format_ms(char *text, size_t size, int ms) {
+    if (ms >= 0) {
+        SDL_snprintf(text, size, "%d ms", ms);
+    } else {
+        SDL_strlcpy(text, "?", size);
+    }
 }
 
 static void draw_graph_cb(lv_event_t *e) {
@@ -78,6 +94,8 @@ static void update(stats_panel_t *panel, const stream_video_stats_t *stats) {
     Uint32 duration = 0;
     uint64_t bytes = 0;
     uint32_t frames = 0, received = 0, lost = 0;
+    uint32_t pings = 0, inputs = 0;
+    uint64_t ping_sum = 0, input_sum = 0;
     bool has_frames = false;
     for (unsigned age = 0; age < slot_count(panel); ++age) {
         const slot_t *slot = slot_at(panel, age);
@@ -85,6 +103,15 @@ static void update(stats_panel_t *panel, const stream_video_stats_t *stats) {
             duration += slot->duration;
             bytes += slot->receive.bytes;
             frames += slot->receive.frames;
+        }
+        if (age < SLOTS_PER_SECOND && slot->receive.pings) {
+            pings++;
+            ping_sum += slot->receive.minPing;
+        }
+        // Mouse movements are rare, so look further back.
+        if (age < 3 * SLOTS_PER_SECOND && slot->receive.inputs) {
+            inputs++;
+            input_sum += slot->receive.minInputDelay;
         }
         received += slot->receive.received;
         lost += slot->receive.lost;
@@ -106,12 +133,32 @@ static void update(stats_panel_t *panel, const stream_video_stats_t *stats) {
     if (lost > 0 && loss == 0) loss = 1;
     lv_label_set_text_fmt(panel->summary, "%u FPS   %u.%u Mbps   %u.%u%% lost", fps, kbps / 1000, kbps % 1000 / 100,
                           loss / 10, loss % 10);
-    const char *codec = stats->hevc ? "HEVC" : "H.264";
-    if (stats->decode_latency_us >= 0) {
-        lv_label_set_text_fmt(panel->detail, "Slowest frame: %d ms late\n%dp %s   TV decode: %d ms", worst,
-                              stats->height, codec, (stats->decode_latency_us + 500) / 1000);
+    if (pings) panel->ping = to_ms(ping_sum / pings);
+    panel->input_delay = inputs ? to_ms(input_sum / inputs) : -1;
+    int decode = stats->decode_latency_us >= 0 ? (stats->decode_latency_us + 500) / 1000 : -1;
+
+    char decode_text[16], ping_text[16], target_text[24], delay_text[48];
+    format_ms(decode_text, sizeof(decode_text), decode);
+    format_ms(ping_text, sizeof(ping_text), panel->ping);
+    if (stats->source.targetBitrateKbps > 0) {
+        SDL_snprintf(target_text, sizeof(target_text), "%d Mbps", (stats->source.targetBitrateKbps + 500) / 1000);
     } else {
-        lv_label_set_text_fmt(panel->detail, "Slowest frame: %d ms late\n%dp %s", worst, stats->height, codec);
+        SDL_strlcpy(target_text, "?", sizeof(target_text));
+    }
+    if (panel->input_delay >= 0) {
+        // Measured up to the frame's arrival, so the decoder comes on top.
+        SDL_snprintf(delay_text, sizeof(delay_text), "Mouse delay: %d ms", panel->input_delay + SDL_max(decode, 0));
+    } else if (panel->ping >= 0 && decode >= 0) {
+        // The host's part is unknown.
+        SDL_snprintf(delay_text, sizeof(delay_text), "Delay: over %d ms", panel->ping + decode);
+    } else {
+        SDL_strlcpy(delay_text, "Delay: ?", sizeof(delay_text));
+    }
+    lv_label_set_text_fmt(panel->detail, "Slowest frame: %d ms late\n%dp %s   TV decode: %s\nPing: %s   Target: %s\n"
+                                         "%s   Repairs: %u", worst, stats->height, stats->hevc ? "HEVC" : "H.264",
+                          decode_text, ping_text, target_text, delay_text, panel->recoveries);
+    if (strcmp(lv_label_get_text(panel->source), stats->source.encoder) != 0) {
+        lv_label_set_text(panel->source, stats->source.encoder);
     }
     lv_obj_invalidate(panel->graph);
 }
@@ -136,9 +183,12 @@ static void tick_cb(lv_timer_t *timer) {
         // These cover all the time the panel was hidden, so start with the next ones.
         panel->active = true;
         panel->total = 0;
+        panel->recoveries = 0;
+        panel->ping = -1;
         panel->last_tick = now;
         lv_label_set_text_static(panel->summary, "Measuring...");
-        lv_label_set_text_static(panel->detail, "\n");
+        lv_label_set_text_static(panel->detail, "\n\n\n");
+        lv_label_set_text_static(panel->source, "");
         return;
     }
     // The menu and keyboard use the same corner. Keep measuring behind them.
@@ -149,6 +199,7 @@ static void tick_cb(lv_timer_t *timer) {
     }
     slot_t *slot = &panel->slots[panel->total++ % SLOT_COUNT];
     slot->receive = stats.receive;
+    panel->recoveries += stats.receive.recoveries;
     slot->duration = now - panel->last_tick;
     panel->last_tick = now;
     if (panel->total % SLOTS_PER_REDRAW == 0) {
@@ -183,6 +234,9 @@ stats_panel_t *stats_panel_create(app_t *app, lv_obj_t *parent, const lv_font_t 
     lv_obj_clear_flag(graph, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(graph, draw_graph_cb, LV_EVENT_DRAW_MAIN, panel);
     panel->detail = lv_label_create(root);
+    panel->source = lv_label_create(root);
+    lv_obj_set_width(panel->source, LV_PCT(100));
+    lv_label_set_long_mode(panel->source, LV_LABEL_LONG_WRAP);
 
     panel->timer = lv_timer_create(tick_cb, SLOT_MS, panel);
     return panel;

@@ -74,6 +74,9 @@ See [Install or build](#install-or-build) to add it through Homebrew Channel.
 - **Stream stats:** open the streaming menu and select the graph icon to show a small panel in the bottom left while you play. It hides while the menu or keyboard is open.
   - It shows the frame rate, bitrate, lost video, resolution, codec, and the TV's decode delay if the TV reports it. On some TVs, the decode delay is an estimate.
   - The graph covers the last 10 seconds and shows how late frames arrived, compared with the quickest one. Low blue bars are good, amber is 10 ms or more, and red is 30 ms or more or lost video. Gaps mean the host sent no frames, which is normal for a still picture.
+  - **Ping** is how long the host takes to confirm a message. **Target** is the bitrate Steam aims for, and it can drop if Steam lowers the quality. **Repairs** counts how often the video broke and needed a fresh picture since you opened the panel.
+  - **Delay** adds ping and decode delay. The real delay is higher, because the host's part isn't included. Controller input can't be timed all the way through, but moving the mouse can show a measured **Mouse delay** if the host supports it.
+  - The last line is how the host captures and encodes the picture, in the host's own words.
   - Spikes often point to the network. A high decode delay points to the TV.
 
 The fork was tested on an LG webOS TV streaming Satisfactory with a Bluetooth DualSense. The remote Back return and reconnect were verified on-device. The [webOS workflow](https://github.com/Joel-Valentine/ihsplay/actions/workflows/build-test.yml?query=branch%3Awebos-controller) builds an ARM IPK and runs packet-window and native controller report regressions. It does not test Steam's per-game layouts or build Raspberry Pi packages on this branch.

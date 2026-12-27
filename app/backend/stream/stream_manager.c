@@ -298,6 +298,7 @@ bool stream_manager_take_video_stats(stream_manager_t *manager, stream_video_sta
         return false;
     }
     IHS_SessionTakeVideoStats(manager->session, &stats->receive);
+    IHS_SessionGetVideoSource(manager->session, &stats->source);
     stream_media_get_video_info(manager->media, &stats->width, &stats->height, &stats->hevc,
                                 &stats->decode_latency_us);
     return true;
