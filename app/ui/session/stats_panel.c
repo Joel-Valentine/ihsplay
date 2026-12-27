@@ -139,8 +139,13 @@ static void tick_cb(lv_timer_t *timer) {
         panel->last_tick = now;
         lv_label_set_text_static(panel->summary, "Measuring...");
         lv_label_set_text_static(panel->detail, "\n");
-        lv_obj_clear_flag(panel->root, LV_OBJ_FLAG_HIDDEN);
         return;
+    }
+    // The menu and keyboard use the same corner. Keep measuring behind them.
+    if (stream_manager_is_overlay_opened(manager)) {
+        lv_obj_add_flag(panel->root, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_clear_flag(panel->root, LV_OBJ_FLAG_HIDDEN);
     }
     slot_t *slot = &panel->slots[panel->total++ % SLOT_COUNT];
     slot->receive = stats.receive;
@@ -158,7 +163,7 @@ stats_panel_t *stats_panel_create(app_t *app, lv_obj_t *parent, const lv_font_t 
     lv_obj_t *root = panel->root = lv_obj_create(parent);
     lv_obj_remove_style_all(root);
     lv_obj_set_size(root, LV_DPX(264), LV_SIZE_CONTENT);
-    lv_obj_align(root, LV_ALIGN_TOP_LEFT, LV_DPX(12), LV_DPX(12));
+    lv_obj_align(root, LV_ALIGN_BOTTOM_LEFT, LV_DPX(12), -LV_DPX(12));
     lv_obj_set_style_bg_color(root, lv_color_hex(0x111a24), 0);
     lv_obj_set_style_bg_opa(root, LV_OPA_80, 0);
     lv_obj_set_style_radius(root, LV_DPX(4), 0);
