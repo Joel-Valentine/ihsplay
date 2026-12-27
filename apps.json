@@ -3,22 +3,22 @@
     {
       "id": "com.joel.ihsplay",
       "title": "IHSplay – Joel",
-      "iconUri": "https://raw.githubusercontent.com/Joel-Valentine/ihsplay/aff28bba94b421c1e8e4327b13c469a0e0df795a/deploy/webos/largeIcon.png",
+      "iconUri": "https://raw.githubusercontent.com/Joel-Valentine/ihsplay/44f5a1fc26c16ee56d92e51ee3648dbcd38c36ab/deploy/webos/largeIcon.png",
       "shortDescription": "Steam Remote Play for LG webOS",
-      "manifestUrl": "https://github.com/Joel-Valentine/ihsplay/releases/download/v0.2.17/com.joel.ihsplay.manifest.json",
+      "manifestUrl": "https://github.com/Joel-Valentine/ihsplay/releases/download/v0.2.18/com.joel.ihsplay.manifest.json",
       "manifest": {
         "id": "com.joel.ihsplay",
-        "version": "0.2.17",
+        "version": "0.2.18",
         "type": "native",
         "title": "IHSplay – Joel",
-        "iconUri": "https://raw.githubusercontent.com/Joel-Valentine/ihsplay/aff28bba94b421c1e8e4327b13c469a0e0df795a/deploy/webos/largeIcon.png",
-        "sourceUrl": "https://github.com/Joel-Valentine/ihsplay/tree/aff28bba94b421c1e8e4327b13c469a0e0df795a",
-        "ipkUrl": "https://github.com/Joel-Valentine/ihsplay/releases/download/v0.2.17/com.joel.ihsplay_0.2.17-aff28bba_arm.ipk",
+        "iconUri": "https://raw.githubusercontent.com/Joel-Valentine/ihsplay/44f5a1fc26c16ee56d92e51ee3648dbcd38c36ab/deploy/webos/largeIcon.png",
+        "sourceUrl": "https://github.com/Joel-Valentine/ihsplay/tree/44f5a1fc26c16ee56d92e51ee3648dbcd38c36ab",
+        "ipkUrl": "https://github.com/Joel-Valentine/ihsplay/releases/download/v0.2.18/com.joel.ihsplay_0.2.18-44f5a1fc_arm.ipk",
         "ipkHash": {
-          "sha256": "b3ca02aba6187cdd754547c110d5ff4c76a10260459e76a1c450e6c679c506cd"
+          "sha256": "9ae1b2060cd6d9da512e6e663057caf6a630975659eb12d024eb4b176109d4d8"
         },
-        "ipkSize": 1539120,
-        "installedSize": 4156807
+        "ipkSize": 1543642,
+        "installedSize": 4223235
       }
     }
   ]
