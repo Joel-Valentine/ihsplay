@@ -42,7 +42,7 @@ See [Install or build](#install-or-build) to add it through Homebrew Channel.
 - **Native DualSense touchpad:** sends the physical click and up to two finger positions to Steam Input as controller data. It does not turn the pad into a mouse or hardcode a game action. Steam Input and the game's layout decide what a press does.
 - **LG remote navigation:** Back during a stream ends that stream and returns to the IHSplay dashboard. Keyboard Escape and controller Back keep their own behavior.
 - **On-screen keyboard:** Hold the controller button that already opens the streaming menu (Create/Share on the tested DualSense mapping). Select **Keyboard**, then use the D-pad and Cross, or click with the Magic Remote pointer. **Done** or Circle returns to the streaming menu. The keyboard sends ordinary key presses to the focused game or app on the host. The labels are US QWERTY; the host layout determines what each key types.
-  - The shortcuts depend on the controller, and hints for the one in use appear below the keys:
+  - The shortcuts depend on the controller, and the buttons for the one in use appear on the keys they trigger:
 
     | Action | PlayStation | Xbox-style |
     | --- | --- | --- |

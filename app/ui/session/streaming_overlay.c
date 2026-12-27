@@ -26,8 +26,8 @@
     KEY("Shift", "Shift", LSHIFT, 3) KEY("z", "Z", Z, 1) KEY("x", "X", X, 1) KEY("c", "C", C, 1) KEY("v", "V", V, 1) \
     KEY("b", "B", B, 1) KEY("n", "N", N, 1) KEY("m", "M", M, 1) KEY(",", "<", COMMA, 1) \
     KEY(".", ">", PERIOD, 1) KEY("/", "?", SLASH, 2) ROW() \
-    KEY("Done", "Done", UNKNOWN, 3) KEY("123", "123", MODE, 2) KEY("Space", "Space", SPACE, 7) KEY("Left", "Left", LEFT, 2) \
-    KEY("Up", "Up", UP, 2) KEY("Down", "Down", DOWN, 2) KEY("Right", "Right", RIGHT, 2)
+    KEY("Done", "Done", UNKNOWN, 3) KEY("123", "123", MODE, 2) KEY("Space", "Space", SPACE, 6) KEY("Left", "Left", LEFT, 3) \
+    KEY("Up", "Up", UP, 2) KEY("Down", "Down", DOWN, 2) KEY("Right", "Right", RIGHT, 3)
 
 #define PLAIN_KEY(plain, shifted, code, width) plain,
 #define SHIFTED_KEY(plain, shifted, code, width) shifted,
@@ -90,7 +90,7 @@ typedef struct streaming_overlay_fragment_t {
     lv_obj_t *open_keyboard;
     lv_obj_t *quit;
     lv_obj_t *keys;
-    lv_obj_t *shortcuts, *ps_hints, *xbox_hints;
+    lv_obj_t *touch_dot;
     osk_case_t letter_case;
     bool symbols;
     bool trigger_shift;
@@ -128,6 +128,7 @@ static void set_keyboard_map(streaming_overlay_fragment_t *fragment, uint16_t se
 static void activate_key(streaming_overlay_fragment_t *fragment, uint16_t selected);
 static void stop_stick_navigation(streaming_overlay_fragment_t *fragment);
 static void stop_key_repeat(streaming_overlay_fragment_t *fragment);
+static void stop_touch(streaming_overlay_fragment_t *fragment);
 static void show_controller_shortcuts(streaming_overlay_fragment_t *fragment, bool playstation);
 
 const lv_fragment_class_t streaming_overlay_class = {
@@ -153,17 +154,35 @@ static void fill_rect(lv_draw_ctx_t *ctx, lv_coord_t x, lv_coord_t y, lv_coord_t
     lv_draw_rect(ctx, &rect, &area);
 }
 
+typedef struct key_badge_t {
+    const char *key, *ps, *xbox;
+} key_badge_t;
+
+// Controller buttons shown on the keys they trigger. One-letter PlayStation names are drawn as shapes.
+static const key_badge_t key_badges[] = {
+    {"Backspace", "S", "X"}, {"Space", "T", "Y"}, {"Done", "O", "B"}, {"Enter", "R2", "Menu"},
+    {"Shift", "L2", "LS"}, {"CAPS", "L2", "LS"}, {"123", "L3", "LT"}, {"ABC", "L3", "LT"},
+    {"Left", "L1", "LB"}, {"Right", "R1", "RB"},
+};
+
 // Don't use lv_draw_line (or lv_line, or underlined text) with LVGL 8.3's SDL backend: its implementation
 // takes an extra bool pointer that callers never pass, so it writes through a garbage address and crashes.
-static void draw_face_symbol(lv_event_t *e) {
-    lv_draw_ctx_t *ctx = lv_event_get_draw_ctx(e);
-    lv_area_t a;
-    lv_obj_get_coords(lv_event_get_target(e), &a);
-    lv_coord_t d = (a.y2 - a.y1) / 4, size = 2 * d + 1;
-    lv_coord_t x = (a.x1 + a.x2) / 2, left = x - d, top = (a.y1 + a.y2) / 2 - d;
+static void draw_face_symbol(lv_draw_ctx_t *ctx, const lv_area_t *a, char symbol) {
+    lv_coord_t d = (a->y2 - a->y1) / 4, size = 2 * d + 1;
+    lv_coord_t x = (a->x1 + a->x2) / 2, left = x - d, top = (a->y1 + a->y2) / 2 - d;
     lv_coord_t stroke = LV_MAX(1, LV_DPX(2));
-    bool triangle = lv_event_get_user_data(e) != NULL;
-    if (triangle) {
+    if (symbol == 'O') {
+        lv_draw_rect_dsc_t ring;
+        lv_draw_rect_dsc_init(&ring);
+        ring.bg_opa = LV_OPA_TRANSP;
+        ring.radius = LV_RADIUS_CIRCLE;
+        ring.border_width = stroke;
+        ring.border_color = lv_color_white();
+        lv_area_t area = {left - 1, top - 1, left + size, top + size};
+        lv_draw_rect(ctx, &ring, &area);
+        return;
+    }
+    if (symbol == 'T') {
         for (lv_coord_t row = 0; row < size; ++row) {
             lv_coord_t half = row / 2, w = LV_MIN(stroke, 2 * half + 1);
             fill_rect(ctx, x - half, top + row, w, 1);
@@ -177,72 +196,56 @@ static void draw_face_symbol(lv_event_t *e) {
     fill_rect(ctx, left, top + size - stroke, size, stroke);
 }
 
-static lv_obj_t *hint_row(lv_obj_t *parent, lv_coord_t gap) {
-    lv_obj_t *row = lv_obj_create(parent);
-    lv_obj_remove_style_all(row);
-    lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(row, gap, 0);
-    return row;
-}
-
-// Draw PlayStation shapes directly, so they don't depend on the TV's fonts.
-// Xbox face buttons and numbered triggers/sticks get compact keycap badges.
-static void add_hint(lv_obj_t *row, const char *button, const char *action, bool face, bool triangle) {
-    lv_obj_t *hint = hint_row(row, LV_DPX(4));
-    lv_obj_t *badge = lv_obj_create(hint);
-    lv_obj_remove_style_all(badge);
-    lv_obj_clear_flag(badge, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    lv_coord_t width = LV_DPX(22);
-    if (button && !face) {
-        const lv_font_t *font = lv_obj_get_style_text_font(row, 0);
-        width = LV_MAX(width, lv_txt_get_width(button, strlen(button), font, 0, LV_TEXT_FLAG_NONE) + LV_DPX(10));
+// Draws the badge to the left of the key's label, moving the label over so the pair stays centered.
+static void draw_key_badge_cb(lv_event_t *e) {
+    streaming_overlay_fragment_t *fragment = lv_event_get_user_data(e);
+    lv_obj_t *keys = lv_event_get_target(e);
+    lv_obj_draw_part_dsc_t *part = lv_event_get_param(e);
+    if (!fragment->have_controller || part->part != LV_PART_ITEMS || !part->label_dsc) {
+        return;
     }
-    lv_obj_set_size(badge, width, LV_DPX(22));
-    lv_obj_set_style_radius(badge, face ? LV_RADIUS_CIRCLE : LV_DPX(4), 0);
-    lv_obj_set_style_border_width(badge, LV_MAX(1, LV_DPX(1)), 0);
-    lv_obj_set_style_border_color(badge, lv_color_white(), 0);
-    lv_obj_set_style_bg_color(badge, lv_color_hex(0x243241), 0);
-    lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, 0);
-    if (button) {
-        lv_obj_t *text = lv_label_create(badge);
-        lv_label_set_text_static(text, button);
-        lv_obj_center(text);
-    } else {
-        lv_obj_add_event_cb(badge, draw_face_symbol, LV_EVENT_DRAW_MAIN_END, triangle ? badge : NULL);
+    const char *key = lv_btnmatrix_get_btn_text(keys, part->id);
+    const char *button = NULL;
+    for (size_t i = 0; key && i < sizeof(key_badges) / sizeof(*key_badges); ++i) {
+        if (strcmp(key, key_badges[i].key) == 0) {
+            button = fragment->playstation ? key_badges[i].ps : key_badges[i].xbox;
+            break;
+        }
     }
-    if (action) {
-        lv_label_set_text_static(lv_label_create(hint), action);
+    if (!button) {
+        return;
     }
-}
-
-static void create_shortcut_hints(streaming_overlay_fragment_t *fragment, lv_obj_t *content) {
-    lv_obj_t *shortcuts = fragment->shortcuts = lv_obj_create(content);
-    lv_obj_remove_style_all(shortcuts);
-    lv_obj_clear_flag(shortcuts, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_size(shortcuts, LV_PCT(100), LV_DPX(26));
-    lv_obj_align(shortcuts, LV_ALIGN_BOTTOM_MID, 0, 0);
-    if (fragment->app->ui->font.small) lv_obj_set_style_text_font(shortcuts, fragment->app->ui->font.small, 0);
-    lv_obj_set_style_text_color(shortcuts, lv_color_white(), 0);
-    lv_obj_t *ps = fragment->ps_hints = hint_row(shortcuts, LV_DPX(10));
-    lv_obj_center(ps);
-    add_hint(ps, NULL, "Delete", true, false);
-    add_hint(ps, NULL, "Space", true, true);
-    add_hint(ps, "L1/R1", "Cursor", false, false);
-    add_hint(ps, "L2", "Shift", false, false);
-    add_hint(ps, "R2", "Done", false, false);
-    add_hint(ps, "L3", "Symbols", false, false);
-    lv_obj_t *xbox = fragment->xbox_hints = hint_row(shortcuts, LV_DPX(10));
-    lv_obj_center(xbox);
-    add_hint(xbox, "X", "Delete", true, false);
-    add_hint(xbox, "Y", "Space", true, false);
-    add_hint(xbox, "LB/RB", "Cursor", false, false);
-    add_hint(xbox, "LS", "Shift", false, false);
-    add_hint(xbox, "LT", "Symbols", false, false);
-    add_hint(xbox, "Menu", "Done", false, false);
-    lv_obj_add_flag(shortcuts, LV_OBJ_FLAG_HIDDEN);
+    const lv_font_t *font = fragment->app->ui->font.small ? fragment->app->ui->font.small : part->label_dsc->font;
+    bool face = button[1] == '\0';
+    lv_point_t text;
+    lv_txt_get_size(&text, button, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_coord_t height = LV_DPX(20), gap = LV_DPX(5);
+    lv_coord_t width = face ? height : LV_MAX(height, text.x + LV_DPX(8));
+    if (lv_event_get_code(e) == LV_EVENT_DRAW_PART_BEGIN) {
+        part->label_dsc->ofs_x = (width + gap) / 2;
+        return;
+    }
+    // By now the draw area is the label's, before its offset.
+    lv_coord_t x = part->draw_area->x1 + (width + gap) / 2 - gap - width;
+    lv_coord_t y = (part->draw_area->y1 + part->draw_area->y2 - height) / 2;
+    lv_area_t area = {x, y, x + width - 1, y + height - 1};
+    lv_draw_rect_dsc_t badge;
+    lv_draw_rect_dsc_init(&badge);
+    badge.bg_color = lv_color_hex(0x0b1118);
+    badge.radius = face ? LV_RADIUS_CIRCLE : LV_DPX(4);
+    lv_draw_rect(part->draw_ctx, &badge, &area);
+    if (face && fragment->playstation) {
+        draw_face_symbol(part->draw_ctx, &area, *button);
+        return;
+    }
+    lv_draw_label_dsc_t label;
+    lv_draw_label_dsc_init(&label);
+    label.font = font;
+    label.color = lv_color_white();
+    lv_area_t text_area = {x + (width - text.x) / 2, y + (height - text.y) / 2, 0, 0};
+    text_area.x2 = text_area.x1 + text.x;
+    text_area.y2 = text_area.y1 + text.y;
+    lv_draw_label(part->draw_ctx, &label, &text_area, button, NULL);
 }
 
 static void style_keys(lv_obj_t *keys, const lv_font_t *font) {
@@ -265,6 +268,30 @@ static void style_keys(lv_obj_t *keys, const lv_font_t *font) {
     lv_obj_set_style_border_color(keys, lv_color_white(), focused);
     lv_obj_set_style_border_width(keys, LV_DPX(2), focused);
     lv_obj_set_style_bg_color(keys, lv_color_hex(0x0c5c7f), pressed);
+}
+
+// Shows where the finger is on the controller's touchpad, and fills in while the touchpad is pressed.
+static lv_obj_t *create_touch_dot(lv_obj_t *parent) {
+    lv_obj_t *dot = lv_obj_create(parent);
+    lv_obj_remove_style_all(dot);
+    lv_obj_clear_flag(dot, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(dot, LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_size(dot, LV_DPX(18), LV_DPX(18));
+    lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(dot, lv_color_hex(0x1fa9ff), 0);
+    lv_obj_set_style_bg_opa(dot, LV_OPA_30, 0);
+    lv_obj_set_style_bg_opa(dot, LV_OPA_80, LV_STATE_PRESSED);
+    lv_obj_set_style_border_width(dot, LV_DPX(2), 0);
+    lv_obj_set_style_border_color(dot, lv_color_white(), 0);
+    return dot;
+}
+
+static void move_touch_dot(lv_obj_t *dot, lv_obj_t *keys, float x, float y) {
+    lv_coord_t size = LV_DPX(18), height = lv_obj_get_height(keys);
+    lv_coord_t cy = LV_CLAMP(size / 2, (lv_coord_t) (y * (height - 1)), height - size / 2);
+    lv_obj_set_pos(dot, lv_obj_get_x(keys) + (lv_coord_t) (x * (lv_obj_get_width(keys) - 1)) - size / 2,
+                   lv_obj_get_y(keys) + cy - size / 2);
+    lv_obj_clear_flag(dot, LV_OBJ_FLAG_HIDDEN);
 }
 
 static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
@@ -297,13 +324,14 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
         lv_obj_set_dir_focus_obj(open, LV_DIR_LEFT, quit);
 
         lv_obj_t *keys = fragment->keys = lv_btnmatrix_create(content);
-        lv_obj_set_size(keys, LV_PCT(100), LV_PCT(87));
+        lv_obj_set_size(keys, LV_PCT(100), LV_PCT(100));
         lv_obj_align(keys, LV_ALIGN_TOP_MID, 0, 0);
         style_keys(keys, fragment->app->ui->font.body);
         lv_obj_add_flag(keys, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_event_cb(keys, key_selected_cb, LV_EVENT_VALUE_CHANGED, self);
-
-        create_shortcut_hints(fragment, content);
+        lv_obj_add_event_cb(keys, draw_key_badge_cb, LV_EVENT_DRAW_PART_BEGIN, self);
+        lv_obj_add_event_cb(keys, draw_key_badge_cb, LV_EVENT_DRAW_PART_END, self);
+        fragment->touch_dot = create_touch_dot(content);
     }
 
     lv_obj_add_event_cb(content, resize_overlay_cb, LV_EVENT_SIZE_CHANGED, self);
@@ -346,9 +374,6 @@ static void open_keyboard_cb(lv_event_t *e) {
     lv_obj_set_style_bg_opa(fragment->base.obj, LV_OPA_COVER, 0);
     set_keyboard_map(fragment, OSK_KEY_Q);
     lv_obj_clear_flag(fragment->keys, LV_OBJ_FLAG_HIDDEN);
-    if (fragment->have_controller) {
-        show_controller_shortcuts(fragment, fragment->playstation);
-    }
     lv_group_focus_obj(fragment->keys);
 }
 
@@ -363,9 +388,8 @@ bool streaming_overlay_close_keyboard(lv_fragment_t *self) {
     fragment->trigger_shift = false;
     fragment->shift_used = true;
     fragment->symbols = false;
-    fragment->touch_pad = -1;
+    stop_touch(fragment);
     lv_obj_add_flag(fragment->keys, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_flag(fragment->shortcuts, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(fragment->quit, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(fragment->open_keyboard, LV_OBJ_FLAG_HIDDEN);
     lv_obj_remove_local_style_prop(fragment->base.obj, LV_STYLE_HEIGHT, 0);
@@ -397,7 +421,7 @@ static void toggle_symbols(streaming_overlay_fragment_t *fragment) {
     fragment->symbols = !fragment->symbols;
     fragment->shift_used = true;
     fragment->letter_case = OSK_LOWER;
-    fragment->touch_pad = -1;
+    stop_touch(fragment);
     set_keyboard_map(fragment, fragment->symbols ? 0 : OSK_KEY_Q);
 }
 
@@ -511,13 +535,12 @@ static bool is_playstation(SDL_JoystickID id) {
 }
 
 static void show_controller_shortcuts(streaming_overlay_fragment_t *fragment, bool playstation) {
+    if (fragment->have_controller && fragment->playstation == playstation) {
+        return;
+    }
     fragment->have_controller = true;
     fragment->playstation = playstation;
-    lv_obj_add_flag(playstation ? fragment->xbox_hints : fragment->ps_hints, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_clear_flag(playstation ? fragment->ps_hints : fragment->xbox_hints, LV_OBJ_FLAG_HIDDEN);
-    if (!lv_obj_has_flag(fragment->keys, LV_OBJ_FLAG_HIDDEN)) {
-        lv_obj_clear_flag(fragment->shortcuts, LV_OBJ_FLAG_HIDDEN);
-    }
+    lv_obj_invalidate(fragment->keys);
 }
 
 static void stop_stick_navigation(streaming_overlay_fragment_t *fragment) {
@@ -536,6 +559,12 @@ static void stop_key_repeat(streaming_overlay_fragment_t *fragment) {
         fragment->repeat_timer = NULL;
     }
     fragment->repeat_pad = -1;
+}
+
+static void stop_touch(streaming_overlay_fragment_t *fragment) {
+    fragment->touch_pad = -1;
+    lv_obj_add_flag(fragment->touch_dot, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_state(fragment->touch_dot, LV_STATE_PRESSED);
 }
 
 static void key_repeat_cb(lv_timer_t *timer) {
@@ -712,7 +741,10 @@ bool streaming_overlay_handle_controller(lv_fragment_t *self, const SDL_Event *e
                     return true;
 #if SDL_VERSION_ATLEAST(2, 0, 14)
                 case SDL_CONTROLLER_BUTTON_TOUCHPAD:
-                    if (down && fragment->touch_pad == event->cbutton.which) {
+                    if (!down) {
+                        lv_obj_clear_state(fragment->touch_dot, LV_STATE_PRESSED);
+                    } else if (fragment->touch_pad == event->cbutton.which) {
+                        lv_obj_add_state(fragment->touch_dot, LV_STATE_PRESSED);
                         activate_key(fragment, fragment->touch_key);
                     }
                     return true;
@@ -736,7 +768,8 @@ bool streaming_overlay_handle_controller(lv_fragment_t *self, const SDL_Event *e
             if (touch->touchpad != 0) {
                 return false;
             }
-            if (event->type == SDL_CONTROLLERTOUCHPADDOWN && fragment->touch_pad < 0) {
+            // A finger that stayed down while the keys changed takes over again when it moves.
+            if (event->type != SDL_CONTROLLERTOUCHPADUP && fragment->touch_pad < 0) {
                 fragment->touch_pad = touch->which;
                 fragment->touch_finger = touch->finger;
             }
@@ -744,13 +777,14 @@ bool streaming_overlay_handle_controller(lv_fragment_t *self, const SDL_Event *e
                 return true;
             }
             if (event->type == SDL_CONTROLLERTOUCHPADUP) {
-                fragment->touch_pad = -1;
+                stop_touch(fragment);
             } else {
                 fragment->touch_key = key_at_touch(keys, touch->x, touch->y);
                 if (fragment->touch_key != LV_BTNMATRIX_BTN_NONE) {
                     lv_group_focus_obj(keys);
                     lv_obj_add_state(keys, LV_STATE_FOCUS_KEY);
                     lv_btnmatrix_set_selected_btn(keys, fragment->touch_key);
+                    move_touch_dot(fragment->touch_dot, keys, touch->x, touch->y);
                 }
             }
             return true;
@@ -764,7 +798,7 @@ bool streaming_overlay_handle_controller(lv_fragment_t *self, const SDL_Event *e
                 if (!fragment->symbols) set_keyboard_map(fragment, lv_btnmatrix_get_selected_btn(keys));
             }
             if (fragment->right_trigger_pad == id) fragment->right_trigger_pad = -1;
-            if (fragment->touch_pad == id) fragment->touch_pad = -1;
+            if (fragment->touch_pad == id) stop_touch(fragment);
             if (fragment->nav_pad == id) stop_stick_navigation(fragment);
             if (fragment->repeat_pad == id) stop_key_repeat(fragment);
             return false;
