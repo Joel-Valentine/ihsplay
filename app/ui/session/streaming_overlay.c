@@ -145,24 +145,35 @@ static void constructor_cb(lv_fragment_t *self, void *args) {
     fragment->repeat_pad = -1;
 }
 
+static void fill_rect(lv_draw_ctx_t *ctx, lv_coord_t x, lv_coord_t y, lv_coord_t w, lv_coord_t h) {
+    lv_draw_rect_dsc_t rect;
+    lv_draw_rect_dsc_init(&rect);
+    rect.bg_color = lv_color_white();
+    lv_area_t area = {x, y, x + w - 1, y + h - 1};
+    lv_draw_rect(ctx, &rect, &area);
+}
+
+// Don't use lv_draw_line (or lv_line, or underlined text) with LVGL 8.3's SDL backend: its implementation
+// takes an extra bool pointer that callers never pass, so it writes through a garbage address and crashes.
 static void draw_face_symbol(lv_event_t *e) {
+    lv_draw_ctx_t *ctx = lv_event_get_draw_ctx(e);
     lv_area_t a;
     lv_obj_get_coords(lv_event_get_target(e), &a);
-    lv_coord_t x = (a.x1 + a.x2) / 2, y = (a.y1 + a.y2) / 2;
-    lv_coord_t d = (a.y2 - a.y1) / 4;
+    lv_coord_t d = (a.y2 - a.y1) / 4, size = 2 * d + 1;
+    lv_coord_t x = (a.x1 + a.x2) / 2, left = x - d, top = (a.y1 + a.y2) / 2 - d;
+    lv_coord_t stroke = LV_MAX(1, LV_DPX(2));
     bool triangle = lv_event_get_user_data(e) != NULL;
-    lv_point_t points[4] = {
-        {triangle ? x : x - d, y - d}, {x + d, triangle ? y + d : y - d},
-        {triangle ? x - d : x + d, y + d}, {x - d, y + d}
-    };
-    unsigned count = triangle ? 3 : 4;
-    lv_draw_line_dsc_t line;
-    lv_draw_line_dsc_init(&line);
-    line.color = lv_color_white();
-    line.width = LV_MAX(1, LV_DPX(2));
-    for (unsigned i = 0; i < count; ++i) {
-        lv_draw_line(lv_event_get_draw_ctx(e), &line, &points[i], &points[(i + 1) % count]);
+    if (triangle) {
+        for (lv_coord_t row = 0; row < size; ++row) {
+            fill_rect(ctx, x - row / 2, top + row, stroke, 1);
+            fill_rect(ctx, x + row / 2 - stroke + 1, top + row, stroke, 1);
+        }
+    } else {
+        fill_rect(ctx, left, top, size, stroke);
+        fill_rect(ctx, left, top, stroke, size);
+        fill_rect(ctx, left + size - stroke, top, stroke, size);
     }
+    fill_rect(ctx, left, top + size - stroke, size, stroke);
 }
 
 static lv_obj_t *hint_row(lv_obj_t *parent, lv_coord_t gap) {
