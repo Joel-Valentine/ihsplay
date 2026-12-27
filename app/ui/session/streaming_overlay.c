@@ -210,8 +210,17 @@ static void draw_key_badge_cb(lv_event_t *e) {
     lv_area_t text_area = {x + (width - text.x) / 2, y + (height - text.y) / 2, 0, 0};
     text_area.x2 = text_area.x1 + text.x;
     text_area.y2 = text_area.y1 + text.y;
+    lv_font_glyph_dsc_t glyph;
+    bool icon = font == ui->iconfont.small &&
+                lv_font_get_glyph_dsc(font, &glyph, _lv_txt_encoded_next(button, NULL), 0);
+    if (icon) {
+        // Center the shape itself (one pixel larger for the bold passes below), not its line of text.
+        lv_coord_t glyph_top = font->line_height - font->base_line - glyph.box_h - glyph.ofs_y;
+        lv_area_move(&text_area, x + (width - glyph.box_w - 1) / 2 - glyph.ofs_x - text_area.x1,
+                     y + (height - glyph.box_h - 1) / 2 - glyph_top - text_area.y1);
+    }
     lv_draw_label(part->draw_ctx, &label, &text_area, button, NULL);
-    if (font == ui->iconfont.small) {
+    if (icon) {
         // The icon outlines are thin for a TV, so draw them again one pixel over in each direction.
         for (int i = 1; i < 4; ++i) {
             lv_area_t bold = text_area;

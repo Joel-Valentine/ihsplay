@@ -36,6 +36,8 @@ app_ui_t *app_ui_create(app_t *app, lv_disp_t *disp) {
 
     app_ui_fontset_set_default_size(ui, &ui->font);
     app_ui_fontset_set_default_size(ui, &ui->iconfont);
+    // Only used for the controller symbols on the streaming keyboard, which sit inside a small badge.
+    ui->iconfont.sizes.small = LV_DPX(11);
 
     app_ui_fontset_init_fc(&ui->font, "sans-serif");
     app_ui_fontset_init_mem(&ui->iconfont, "bootstrap-icons", ttf_bootstrap_icons_data,
