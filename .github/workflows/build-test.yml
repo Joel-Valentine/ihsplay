@@ -105,9 +105,37 @@ jobs:
           path: release/
           if-no-files-found: error
 
+  test-library:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libprotobuf-c-dev libmbedtls-dev libsdl2-dev protobuf-c-compiler
+
+      # Debug keeps assert() enabled. Without it the tests check nothing.
+      - name: Build streaming library with memory checks
+        run: |
+          cmake -S core -B "$RUNNER_TEMP/ihslib" -DCMAKE_BUILD_TYPE=Debug \
+            -DIHSLIB_SDL_TARGETVERSION=2.0.24 \
+            -DIHSLIB_SANITIZE_ADDRESS=ON -DIHSLIB_SANITIZE_UNDEFINED=ON
+          cmake --build "$RUNNER_TEMP/ihslib" --parallel 4
+
+      - name: Test streaming library
+        env:
+          ASAN_OPTIONS: halt_on_error=1:detect_leaks=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: ctest --test-dir "$RUNNER_TEMP/ihslib" --output-on-failure --no-tests=error --parallel 4
+
   publish-webos:
     if: github.ref_type == 'tag'
-    needs: build-webos
+    needs: [build-webos, test-library]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
