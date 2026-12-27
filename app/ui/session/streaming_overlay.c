@@ -281,7 +281,7 @@ static void move_touch_dot(lv_obj_t *dot, lv_obj_t *keys, float x, float y) {
     lv_obj_clear_flag(dot, LV_OBJ_FLAG_HIDDEN);
 }
 
-/** An icon button that shows a label below itself while it's focused. */
+/** An icon button that shows its name in the corner of the menu while it's focused. */
 static lv_obj_t *create_menu_button(streaming_overlay_fragment_t *fragment, lv_obj_t *parent, const char *symbol,
                                     const char *tip, lv_event_cb_t clicked) {
     lv_obj_t *button = lv_btn_create(parent);
@@ -336,6 +336,8 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
 
         lv_obj_t *tip = fragment->menu_tip = lv_label_create(content);
         if (fragment->app->ui->font.small) lv_obj_set_style_text_font(tip, fragment->app->ui->font.small, 0);
+        // One place for all buttons, so only the text changes.
+        lv_obj_align(tip, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
         lv_obj_add_flag(tip, LV_OBJ_FLAG_HIDDEN);
 
         lv_obj_t *keys = fragment->keys = lv_btnmatrix_create(content);
@@ -376,7 +378,6 @@ static void menu_tip_cb(lv_event_t *e) {
     if (lv_event_get_code(e) == LV_EVENT_FOCUSED) {
         lv_label_set_text_static(fragment->menu_tip, lv_obj_get_user_data(button));
         lv_obj_clear_flag(fragment->menu_tip, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_align_to(fragment->menu_tip, button, LV_ALIGN_OUT_BOTTOM_RIGHT, 0, 0);
     } else {
         lv_obj_add_flag(fragment->menu_tip, LV_OBJ_FLAG_HIDDEN);
     }
