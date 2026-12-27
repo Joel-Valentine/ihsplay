@@ -15,6 +15,8 @@ enum { LATE_WARN_MS = 10, LATE_BAD_MS = 30, GRAPH_MAX_MS = 60 };
 typedef struct slot_t {
     IHS_VideoReceiveStats receive;
     Uint32 duration;
+    // Only valid if there were frames
+    int late;
 } slot_t;
 
 struct stats_panel_t {
@@ -25,7 +27,6 @@ struct stats_panel_t {
     slot_t slots[SLOT_COUNT];
     // Slots since the panel was shown. The latest is at (total - 1) % SLOT_COUNT.
     unsigned total;
-    int32_t baseline;
     unsigned recoveries;
     // Last measured values in milliseconds, or -1
     int ping, input_delay;
@@ -41,9 +42,18 @@ static const slot_t *slot_at(const stats_panel_t *panel, unsigned age) {
     return &panel->slots[(panel->total - 1 - age) % SLOT_COUNT];
 }
 
-/** How much later the slowest frame arrived than the quickest one on the graph. */
-static int late_ms(const stats_panel_t *panel, const slot_t *slot) {
-    return (int) (((int64_t) (slot->receive.maxTransit - panel->baseline) * 1000 + 32768) / 65536);
+/**
+ * How much later the slowest frame of the latest slot arrived than the quickest one of the last 10 seconds.
+ * Only ever compared with the past, so a bar on the graph never changes after it appeared.
+ */
+static int latest_late_ms(const stats_panel_t *panel) {
+    const slot_t *latest = slot_at(panel, 0);
+    int32_t quickest = latest->receive.minTransit;
+    for (unsigned age = 1; age < slot_count(panel); ++age) {
+        const slot_t *slot = slot_at(panel, age);
+        if (slot->receive.frames) quickest = SDL_min(quickest, slot->receive.minTransit);
+    }
+    return (int) (((int64_t) (latest->receive.maxTransit - quickest) * 1000 + 32768) / 65536);
 }
 
 static int to_ms(uint64_t ticks) {
@@ -66,12 +76,22 @@ static void draw_graph_cb(lv_event_t *e) {
     lv_coord_t width = lv_area_get_width(&area), height = lv_area_get_height(&area);
     lv_draw_rect_dsc_t dsc;
     lv_draw_rect_dsc_init(&dsc);
+    // Lines where the colors change
+    dsc.bg_color = lv_color_white();
+    dsc.bg_opa = LV_OPA_30;
+    const int lines[] = {LATE_WARN_MS, LATE_BAD_MS};
+    for (int i = 0; i < 2; ++i) {
+        lv_coord_t y = (lv_coord_t) (area.y2 - height * lines[i] / GRAPH_MAX_MS);
+        lv_area_t line = {.x1 = area.x1, .x2 = area.x2, .y1 = y, .y2 = y};
+        lv_draw_rect(ctx, &dsc, &line);
+    }
+    dsc.bg_opa = LV_OPA_COVER;
     for (unsigned age = 0; age < slot_count(panel); ++age) {
         const slot_t *slot = slot_at(panel, age);
         if (slot->receive.frames == 0 && slot->receive.lost == 0) {
             continue;
         }
-        int late = slot->receive.frames ? SDL_clamp(late_ms(panel, slot), 0, GRAPH_MAX_MS) : 0;
+        int late = slot->receive.frames ? SDL_min(slot->late, GRAPH_MAX_MS) : 0;
         bool bad = slot->receive.lost > 0 || late >= LATE_BAD_MS;
         dsc.bg_color = lv_color_hex(bad ? 0xff5a4f : late >= LATE_WARN_MS ? 0xffc043 : 0x1fa9ff);
         lv_coord_t bar = LV_MAX(LV_DPX(1), (lv_coord_t) (height * late / GRAPH_MAX_MS));
@@ -96,7 +116,7 @@ static void update(stats_panel_t *panel, const stream_video_stats_t *stats) {
     uint32_t frames = 0, received = 0, lost = 0;
     uint32_t pings = 0, inputs = 0;
     uint64_t ping_sum = 0, input_sum = 0;
-    bool has_frames = false;
+    int worst = 0;
     for (unsigned age = 0; age < slot_count(panel); ++age) {
         const slot_t *slot = slot_at(panel, age);
         if (age < SLOTS_PER_SECOND) {
@@ -115,15 +135,7 @@ static void update(stats_panel_t *panel, const stream_video_stats_t *stats) {
         }
         received += slot->receive.received;
         lost += slot->receive.lost;
-        if (slot->receive.frames && (!has_frames || slot->receive.minTransit < panel->baseline)) {
-            panel->baseline = slot->receive.minTransit;
-            has_frames = true;
-        }
-    }
-    int worst = 0;
-    for (unsigned age = 0; age < slot_count(panel); ++age) {
-        const slot_t *slot = slot_at(panel, age);
-        if (slot->receive.frames) worst = SDL_max(worst, late_ms(panel, slot));
+        if (slot->receive.frames) worst = SDL_max(worst, slot->late);
     }
     duration = SDL_max(duration, 1);
     // LVGL's own printf has no floats, so split the decimals.
@@ -202,6 +214,7 @@ static void tick_cb(lv_timer_t *timer) {
     panel->recoveries += stats.receive.recoveries;
     slot->duration = now - panel->last_tick;
     panel->last_tick = now;
+    if (slot->receive.frames) slot->late = latest_late_ms(panel);
     if (panel->total % SLOTS_PER_REDRAW == 0) {
         update(panel, &stats);
     }
