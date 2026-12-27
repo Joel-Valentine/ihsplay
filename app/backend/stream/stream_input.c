@@ -38,7 +38,7 @@ bool stream_input_handle_key_event(stream_manager_t *manager, const SDL_Keyboard
  * Map a window position to the host's capture area (0..1 on both axes), accounting for the letterboxing
  * applied when the stream's aspect ratio differs from the screen's.
  */
-static void stream_input_map_to_capture(stream_manager_t *manager, int wx, int wy, float *x, float *y) {
+void stream_input_map_to_capture(stream_manager_t *manager, int wx, int wy, float *x, float *y) {
     int vw = manager->viewport_width, vh = manager->viewport_height;
     if (vw <= 0 || vh <= 0) {
         SDL_GetWindowSize(manager->app->ui->window, &vw, &vh);
@@ -71,6 +71,9 @@ bool stream_input_handle_mouse_event(stream_manager_t *manager, const SDL_Event 
                 float x, y;
                 stream_input_map_to_capture(manager, event->motion.x, event->motion.y, &x, &y);
                 IHS_SessionSendMousePosition(manager->session, x, y);
+                manager->cursor_x = event->motion.x;
+                manager->cursor_y = event->motion.y;
+                manager->cursor_serial += 1;
             }
             return true;
         }

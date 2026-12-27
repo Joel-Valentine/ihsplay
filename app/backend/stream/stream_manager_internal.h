@@ -24,6 +24,10 @@ struct stream_manager_t {
     int back_counter;
     bool overlay_opened;
     bool requested_disconnect;
+    bool mouse_mode;
+    // Last known pointer position in window pixels, from the host or a mouse. The serial changes with each update.
+    int cursor_x, cursor_y;
+    unsigned cursor_serial;
 
     int viewport_width, viewport_height;
     int capture_width, capture_height;

@@ -7,6 +7,7 @@
 #include "array_list.h"
 #include "backend/stream_manager.h"
 #include "streaming_overlay.h"
+#include "mouse_mode.h"
 #include "backend/host_manager.h"
 #include "connection_progress.h"
 #include "backend/input_manager.h"
@@ -24,6 +25,7 @@ typedef struct session_fragment_t {
     bool cursor_visible;
 
     lv_fragment_t *overlay;
+    mouse_mode_t *mouse_mode;
 
     lv_obj_t *overlay_hint;
     lv_obj_t *overlay_progress;
@@ -181,6 +183,8 @@ static void obj_created(lv_fragment_t *self, lv_obj_t *obj) {
     fragment->overlay = lv_fragment_create(&connection_progress_class, fragment->app);
     lv_fragment_manager_replace(fragment->base.child_manager, fragment->overlay, &fragment->base.obj);
 
+    fragment->mouse_mode = mouse_mode_create(fragment->app, obj);
+
     stream_manager_t *stream_manager = fragment->app->stream_manager;
     stream_manager_register_listener(stream_manager, &stream_manager_listener, fragment);
     if (fragment->args.session.sessionKeyLen > 0) {
@@ -198,6 +202,8 @@ static void obj_will_delete(lv_fragment_t *self, lv_obj_t *obj) {
     app_ui_set_ignore_keys(fragment->app->ui, false);
 
     stream_manager_unregister_listener(fragment->app->stream_manager, &stream_manager_listener);
+    mouse_mode_destroy(fragment->mouse_mode);
+    fragment->mouse_mode = NULL;
 
     lv_obj_set_style_bg_opa(lv_scr_act(), LV_OPA_COVER, 0);
 }
@@ -207,6 +213,10 @@ static bool event_cb(lv_fragment_t *self, int code, void *userdata) {
     switch (code) {
         case APP_UI_CONTROLLER_INPUT: {
             const app_ui_event_data_t *data = userdata;
+            if (data && fragment->mouse_mode && !stream_manager_is_overlay_opened(fragment->app->stream_manager)) {
+                mouse_mode_handle_controller(fragment->mouse_mode, data->data1);
+                return true;
+            }
             return data && fragment->overlay && fragment->overlay->cls == &streaming_overlay_class &&
                    streaming_overlay_handle_controller(fragment->overlay, data->data1);
         }

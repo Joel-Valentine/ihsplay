@@ -50,6 +50,24 @@ void stream_manager_set_overlay_height(stream_manager_t *manager, int height);
 
 bool stream_manager_set_overlay_opened(stream_manager_t *manager, bool opened);
 
+/**
+ * In mouse mode, controller input moves the host's mouse instead of reaching the game.
+ */
+void stream_manager_set_mouse_mode(stream_manager_t *manager, bool enabled);
+
+bool stream_manager_is_mouse_mode(const stream_manager_t *manager);
+
+/**
+ * @param x,y Position in window pixels
+ */
+void stream_manager_send_mouse_position(stream_manager_t *manager, int x, int y);
+
+/**
+ * Get the last pointer position reported by the host or a mouse, in window pixels.
+ * @return Serial number that changes with each update, 0 if there was none
+ */
+unsigned stream_manager_get_cursor(const stream_manager_t *manager, int *x, int *y);
+
 void stream_manager_set_capture_size(stream_manager_t *manager, int width, int height);
 
 bool stream_manager_is_active(const stream_manager_t *manager);

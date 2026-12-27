@@ -88,6 +88,8 @@ typedef struct streaming_overlay_fragment_t {
     lv_fragment_t base;
     app_t *app;
     lv_obj_t *open_keyboard;
+    lv_obj_t *mouse;
+    lv_obj_t *menu_tip;
     lv_obj_t *quit;
     lv_obj_t *keys;
     lv_obj_t *touch_dot;
@@ -121,6 +123,7 @@ static void obj_created_cb(lv_fragment_t *self, lv_obj_t *obj);
 static void obj_will_delete_cb(lv_fragment_t *self, lv_obj_t *obj);
 static void quit_clicked_cb(lv_event_t *e);
 static void open_keyboard_cb(lv_event_t *e);
+static void mouse_cb(lv_event_t *e);
 static void key_selected_cb(lv_event_t *e);
 static void menu_nav_cb(lv_event_t *e);
 static void menu_tip_cb(lv_event_t *e);
@@ -276,6 +279,22 @@ static void move_touch_dot(lv_obj_t *dot, lv_obj_t *keys, float x, float y) {
     lv_obj_clear_flag(dot, LV_OBJ_FLAG_HIDDEN);
 }
 
+/** An icon button that shows a label below itself while it's focused. */
+static lv_obj_t *create_menu_button(streaming_overlay_fragment_t *fragment, lv_obj_t *parent, const char *symbol,
+                                    const char *tip, lv_event_cb_t clicked) {
+    lv_obj_t *button = lv_btn_create(parent);
+    lv_obj_set_style_radius(button, LV_DPX(4), 0);
+    lv_obj_set_user_data(button, (void *) tip);
+    lv_obj_t *label = lv_label_create(button);
+    lv_obj_add_style(label, &fragment->app->ui->styles.action_btn_label, 0);
+    lv_label_set_text_static(label, symbol);
+    lv_obj_add_event_cb(button, clicked, LV_EVENT_CLICKED, fragment);
+    lv_obj_add_event_cb(button, menu_nav_cb, LV_EVENT_KEY, NULL);
+    lv_obj_add_event_cb(button, menu_tip_cb, LV_EVENT_FOCUSED, fragment);
+    lv_obj_add_event_cb(button, menu_tip_cb, LV_EVENT_DEFOCUSED, fragment);
+    return button;
+}
+
 static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     streaming_overlay_fragment_t *fragment = (streaming_overlay_fragment_t *) self;
     lv_fragment_t *session_fragment = lv_fragment_get_parent(self);
@@ -295,23 +314,21 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_align(quit, LV_ALIGN_LEFT_MID, 0, 0);
 
     if (fragment->app->settings->enable_input) {
-        lv_obj_t *open = fragment->open_keyboard = lv_btn_create(content);
-        lv_obj_set_style_radius(open, LV_DPX(4), 0);
-        lv_obj_t *label = lv_label_create(open);
-        lv_obj_add_style(label, &fragment->app->ui->styles.action_btn_label, 0);
-        lv_label_set_text_static(label, BS_SYMBOL_KEYBOARD);
+        lv_obj_t *open = fragment->open_keyboard = create_menu_button(fragment, content, BS_SYMBOL_KEYBOARD,
+                                                                      "Show virtual keyboard", open_keyboard_cb);
         lv_obj_align(open, LV_ALIGN_RIGHT_MID, 0, 0);
-        lv_obj_t *tip = lv_label_create(content);
+        bool mouse_mode = stream_manager_is_mouse_mode(fragment->app->stream_manager);
+        lv_obj_t *mouse = fragment->mouse = create_menu_button(fragment, content, BS_SYMBOL_MOUSE,
+                                                               mouse_mode ? "Hide mouse" : "Show mouse", mouse_cb);
+        lv_obj_align_to(mouse, open, LV_ALIGN_OUT_LEFT_MID, -LV_DPX(16), 0);
+        lv_obj_set_dir_focus_obj(quit, LV_DIR_RIGHT, mouse);
+        lv_obj_set_dir_focus_obj(mouse, LV_DIR_LEFT, quit);
+        lv_obj_set_dir_focus_obj(mouse, LV_DIR_RIGHT, open);
+        lv_obj_set_dir_focus_obj(open, LV_DIR_LEFT, mouse);
+
+        lv_obj_t *tip = fragment->menu_tip = lv_label_create(content);
         if (fragment->app->ui->font.small) lv_obj_set_style_text_font(tip, fragment->app->ui->font.small, 0);
-        lv_label_set_text_static(tip, "Show virtual keyboard");
-        lv_obj_align(tip, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
         lv_obj_add_flag(tip, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_event_cb(open, menu_tip_cb, LV_EVENT_FOCUSED, tip);
-        lv_obj_add_event_cb(open, menu_tip_cb, LV_EVENT_DEFOCUSED, tip);
-        lv_obj_add_event_cb(open, open_keyboard_cb, LV_EVENT_CLICKED, self);
-        lv_obj_add_event_cb(open, menu_nav_cb, LV_EVENT_KEY, NULL);
-        lv_obj_set_dir_focus_obj(quit, LV_DIR_RIGHT, open);
-        lv_obj_set_dir_focus_obj(open, LV_DIR_LEFT, quit);
 
         lv_obj_t *keys = fragment->keys = lv_btnmatrix_create(content);
         lv_obj_set_size(keys, LV_PCT(100), LV_PCT(100));
@@ -346,12 +363,22 @@ static void quit_clicked_cb(lv_event_t *e) {
 }
 
 static void menu_tip_cb(lv_event_t *e) {
-    lv_obj_t *tip = lv_event_get_user_data(e);
+    streaming_overlay_fragment_t *fragment = lv_event_get_user_data(e);
+    lv_obj_t *button = lv_event_get_current_target(e);
     if (lv_event_get_code(e) == LV_EVENT_FOCUSED) {
-        lv_obj_clear_flag(tip, LV_OBJ_FLAG_HIDDEN);
+        lv_label_set_text_static(fragment->menu_tip, lv_obj_get_user_data(button));
+        lv_obj_clear_flag(fragment->menu_tip, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_align_to(fragment->menu_tip, button, LV_ALIGN_OUT_BOTTOM_RIGHT, 0, 0);
     } else {
-        lv_obj_add_flag(tip, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(fragment->menu_tip, LV_OBJ_FLAG_HIDDEN);
     }
+}
+
+static void mouse_cb(lv_event_t *e) {
+    streaming_overlay_fragment_t *fragment = lv_event_get_user_data(e);
+    stream_manager_t *manager = fragment->app->stream_manager;
+    stream_manager_set_mouse_mode(manager, !stream_manager_is_mouse_mode(manager));
+    stream_manager_set_overlay_opened(manager, false);
 }
 
 static void menu_nav_cb(lv_event_t *e) {
@@ -368,6 +395,7 @@ static void open_keyboard_cb(lv_event_t *e) {
     streaming_overlay_fragment_t *fragment = lv_event_get_user_data(e);
     lv_obj_add_flag(fragment->quit, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(fragment->open_keyboard, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(fragment->mouse, LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_height(fragment->base.obj, LV_PCT(42));
     lv_obj_set_style_bg_color(fragment->base.obj, lv_color_hex(0x111a24), 0);
     lv_obj_set_style_bg_opa(fragment->base.obj, LV_OPA_COVER, 0);
@@ -391,6 +419,7 @@ bool streaming_overlay_close_keyboard(lv_fragment_t *self) {
     lv_obj_add_flag(fragment->keys, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(fragment->quit, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(fragment->open_keyboard, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(fragment->mouse, LV_OBJ_FLAG_HIDDEN);
     lv_obj_remove_local_style_prop(fragment->base.obj, LV_STYLE_HEIGHT, 0);
     lv_obj_remove_local_style_prop(fragment->base.obj, LV_STYLE_BG_COLOR, 0);
     lv_obj_remove_local_style_prop(fragment->base.obj, LV_STYLE_BG_OPA, 0);

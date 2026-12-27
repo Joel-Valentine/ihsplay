@@ -114,6 +114,8 @@ bool stream_manager_start_session(stream_manager_t *manager, const IHS_SessionIn
     manager->back_timer = 0;
     manager->overlay_opened = false;
     manager->requested_disconnect = false;
+    manager->mouse_mode = false;
+    manager->cursor_serial = 0;
 
     stream_media_session_t *media = stream_media_create(manager);
     manager->media = media;
@@ -211,6 +213,27 @@ void stream_manager_handle_event(stream_manager_t *manager, const SDL_Event *eve
             break;
         }
     }
+    if (manager->mouse_mode && !manager->overlay_opened) {
+        switch (event->type) {
+            case SDL_CONTROLLERAXISMOTION:
+            case SDL_CONTROLLERBUTTONDOWN:
+            case SDL_CONTROLLERBUTTONUP:
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+            case SDL_CONTROLLERTOUCHPADDOWN:
+            case SDL_CONTROLLERTOUCHPADMOTION:
+            case SDL_CONTROLLERTOUCHPADUP:
+#endif
+            case SDL_CONTROLLERDEVICEREMOVED: {
+                // Dispatch synchronously: the SDL event belongs to the caller.
+                app_ui_event_data_t data = {.data1 = (void *) event};
+                app_ui_dispatch_event(manager->app->ui, APP_UI_CONTROLLER_INPUT, &data);
+                if (event->type != SDL_CONTROLLERDEVICEREMOVED) {
+                    return;
+                }
+                break;
+            }
+        }
+    }
     if (manager->app->settings->enable_input) {
         IHS_HIDHandleSDLEvent(manager->session, event);
     }
@@ -258,6 +281,30 @@ bool stream_manager_set_overlay_opened(stream_manager_t *manager, bool opened) {
     }
     grab_mouse(manager, !opened);
     return true;
+}
+
+void stream_manager_set_mouse_mode(stream_manager_t *manager, bool enabled) {
+    app_assert_main_thread(manager->app);
+    manager->mouse_mode = enabled;
+}
+
+bool stream_manager_is_mouse_mode(const stream_manager_t *manager) {
+    return manager->state == STREAM_MANAGER_STATE_STREAMING && manager->mouse_mode;
+}
+
+void stream_manager_send_mouse_position(stream_manager_t *manager, int x, int y) {
+    if (manager->state != STREAM_MANAGER_STATE_STREAMING) {
+        return;
+    }
+    float cx, cy;
+    stream_input_map_to_capture(manager, x, y, &cx, &cy);
+    IHS_SessionSendMousePosition(manager->session, cx, cy);
+}
+
+unsigned stream_manager_get_cursor(const stream_manager_t *manager, int *x, int *y) {
+    *x = manager->cursor_x;
+    *y = manager->cursor_y;
+    return manager->cursor_serial;
 }
 
 void stream_manager_set_capture_size(stream_manager_t *manager, int width, int height) {
@@ -366,6 +413,9 @@ static void session_show_cursor_main(app_t *app, void *context) {
     stream_manager_t *manager = app->stream_manager;
     SDL_Point *point = context;
     input_manager_ignore_next_mouse_movement(manager->app->input_manager);
+    manager->cursor_x = point->x;
+    manager->cursor_y = point->y;
+    manager->cursor_serial += 1;
 //    SDL_WarpMouseInWindow(app->ui->window, point->x, point->y);
     free(context);
 }

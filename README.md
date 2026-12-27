@@ -59,6 +59,17 @@ See [Install or build](#install-or-build) to add it through Homebrew Channel.
   - **Shift:** on PlayStation, hold **L2** while typing for capitals, or tap it to turn Caps Lock on or off. On Xbox-style controllers, click the left stick once to capitalize the next letter, again for Caps Lock, and again for lowercase. The on-screen **Shift** key works like the left stick click. It reads **CAPS** while Caps Lock is on.
   - **Touchpad:** slide a finger on a supported touchpad to highlight a key, then click the pad or press Cross to type it. A blue dot shows where your finger is and fills in while the pad is pressed. Touch alone never types, and the touchpad still behaves normally in-game.
   - Closing without Enter leaves already-typed text on the host.
+- **Mouse mode:** open the streaming menu and select the mouse icon to move the host's mouse with a controller. The game gets no controller input until you leave.
+
+    | Action | PlayStation | Xbox-style |
+    | --- | --- | --- |
+    | Move the pointer | Touchpad / left stick | Left stick |
+    | Left click (hold to drag) | Touchpad press or Cross | A |
+    | Right click | Square | X |
+    | Scroll | Right stick up / down | Right stick up / down |
+    | Leave mouse mode | Circle | B |
+
+  - The streaming menu still opens while mouse mode is on, so you can click a text box and then open the keyboard to type in it.
 
 The fork was tested on an LG webOS TV streaming Satisfactory with a Bluetooth DualSense. The remote Back return and reconnect were verified on-device. The [webOS workflow](https://github.com/Joel-Valentine/ihsplay/actions/workflows/build-test.yml?query=branch%3Awebos-controller) builds an ARM IPK and runs packet-window and native controller report regressions. It does not test Steam's per-game layouts or build Raspberry Pi packages on this branch.
 
