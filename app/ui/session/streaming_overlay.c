@@ -147,55 +147,20 @@ static void constructor_cb(lv_fragment_t *self, void *args) {
     fragment->repeat_pad = -1;
 }
 
-static void fill_rect(lv_draw_ctx_t *ctx, lv_coord_t x, lv_coord_t y, lv_coord_t w, lv_coord_t h) {
-    lv_draw_rect_dsc_t rect;
-    lv_draw_rect_dsc_init(&rect);
-    rect.bg_color = lv_color_white();
-    lv_area_t area = {x, y, x + w - 1, y + h - 1};
-    lv_draw_rect(ctx, &rect, &area);
-}
-
 typedef struct key_badge_t {
     const char *key, *ps, *xbox;
+    bool face;
 } key_badge_t;
 
-// Controller buttons shown on the keys they trigger. One-letter PlayStation names are drawn as shapes.
+// Controller buttons shown on the keys they trigger.
+// Don't draw these with lv_draw_line: LVGL 8.3's SDL version of it writes through a pointer it is never given.
 static const key_badge_t key_badges[] = {
-    {"Backspace", "S", "X"}, {"Space", "T", "Y"}, {"Done", "O", "B"}, {"Enter", "R2", "Menu"},
-    {"Shift", "L2", "LS"}, {"CAPS", "L2", "LS"}, {"123", "L3", "LT"}, {"ABC", "L3", "LT"},
-    {"Left", "L1", "LB"}, {"Right", "R1", "RB"},
+    {"Backspace", BS_SYMBOL_SQUARE, "X", true}, {"Space", BS_SYMBOL_TRIANGLE, "Y", true},
+    {"Done", BS_SYMBOL_CIRCLE, "B", true}, {"Enter", "R2", "Menu", false},
+    {"Shift", "L2", "LS", false}, {"CAPS", "L2", "LS", false},
+    {"123", "L3", "LT", false}, {"ABC", "L3", "LT", false},
+    {"Left", "L1", "LB", false}, {"Right", "R1", "RB", false},
 };
-
-// Don't use lv_draw_line (or lv_line, or underlined text) with LVGL 8.3's SDL backend: its implementation
-// takes an extra bool pointer that callers never pass, so it writes through a garbage address and crashes.
-static void draw_face_symbol(lv_draw_ctx_t *ctx, const lv_area_t *a, char symbol) {
-    lv_coord_t d = (a->y2 - a->y1) / 4, size = 2 * d + 1;
-    lv_coord_t x = (a->x1 + a->x2) / 2, left = x - d, top = (a->y1 + a->y2) / 2 - d;
-    lv_coord_t stroke = LV_MAX(1, LV_DPX(2));
-    if (symbol == 'O') {
-        lv_draw_rect_dsc_t ring;
-        lv_draw_rect_dsc_init(&ring);
-        ring.bg_opa = LV_OPA_TRANSP;
-        ring.radius = LV_RADIUS_CIRCLE;
-        ring.border_width = stroke;
-        ring.border_color = lv_color_white();
-        lv_area_t area = {left - 1, top - 1, left + size, top + size};
-        lv_draw_rect(ctx, &ring, &area);
-        return;
-    }
-    if (symbol == 'T') {
-        for (lv_coord_t row = 0; row < size; ++row) {
-            lv_coord_t half = row / 2, w = LV_MIN(stroke, 2 * half + 1);
-            fill_rect(ctx, x - half, top + row, w, 1);
-            fill_rect(ctx, x + half - w + 1, top + row, w, 1);
-        }
-    } else {
-        fill_rect(ctx, left, top, size, stroke);
-        fill_rect(ctx, left, top, stroke, size);
-        fill_rect(ctx, left + size - stroke, top, stroke, size);
-    }
-    fill_rect(ctx, left, top + size - stroke, size, stroke);
-}
 
 // Draws the badge to the left of the key's label, moving the label over so the pair stays centered.
 static void draw_key_badge_cb(lv_event_t *e) {
@@ -207,20 +172,23 @@ static void draw_key_badge_cb(lv_event_t *e) {
     }
     const char *key = lv_btnmatrix_get_btn_text(keys, part->id);
     const char *button = NULL;
+    bool face = false;
     for (size_t i = 0; key && i < sizeof(key_badges) / sizeof(*key_badges); ++i) {
         if (strcmp(key, key_badges[i].key) == 0) {
             button = fragment->playstation ? key_badges[i].ps : key_badges[i].xbox;
+            face = key_badges[i].face;
             break;
         }
     }
     if (!button) {
         return;
     }
-    const lv_font_t *font = fragment->app->ui->font.small ? fragment->app->ui->font.small : part->label_dsc->font;
-    bool face = button[1] == '\0';
+    const app_ui_t *ui = fragment->app->ui;
+    const lv_font_t *font = face && fragment->playstation ? ui->iconfont.small : ui->font.small;
+    if (!font) font = part->label_dsc->font;
     lv_point_t text;
     lv_txt_get_size(&text, button, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    lv_coord_t height = LV_DPX(20), gap = LV_DPX(5);
+    lv_coord_t height = LV_DPX(22), gap = LV_DPX(5);
     lv_coord_t width = face ? height : LV_MAX(height, text.x + LV_DPX(8));
     if (lv_event_get_code(e) == LV_EVENT_DRAW_PART_BEGIN) {
         part->label_dsc->ofs_x = (width + gap) / 2;
@@ -235,10 +203,6 @@ static void draw_key_badge_cb(lv_event_t *e) {
     badge.bg_color = lv_color_hex(0x0b1118);
     badge.radius = face ? LV_RADIUS_CIRCLE : LV_DPX(4);
     lv_draw_rect(part->draw_ctx, &badge, &area);
-    if (face && fragment->playstation) {
-        draw_face_symbol(part->draw_ctx, &area, *button);
-        return;
-    }
     lv_draw_label_dsc_t label;
     lv_draw_label_dsc_init(&label);
     label.font = font;
@@ -247,6 +211,14 @@ static void draw_key_badge_cb(lv_event_t *e) {
     text_area.x2 = text_area.x1 + text.x;
     text_area.y2 = text_area.y1 + text.y;
     lv_draw_label(part->draw_ctx, &label, &text_area, button, NULL);
+    if (font == ui->iconfont.small) {
+        // The icon outlines are thin for a TV, so draw them again one pixel over in each direction.
+        for (int i = 1; i < 4; ++i) {
+            lv_area_t bold = text_area;
+            lv_area_move(&bold, i & 1, i >> 1);
+            lv_draw_label(part->draw_ctx, &label, &bold, button, NULL);
+        }
+    }
 }
 
 static void style_keys(lv_obj_t *keys, const lv_font_t *font) {

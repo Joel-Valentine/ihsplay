@@ -1,6 +1,7 @@
 #pragma once
 
 #define BS_SYMBOL_CARET_DOWN_FILL "\xef\x88\xa9"
+#define BS_SYMBOL_CIRCLE "\xef\x8a\x8a"
 #define BS_SYMBOL_COLLECTION "\xef\x8b\x8c"
 #define BS_SYMBOL_CONTROLLER "\xef\x8b\x94"
 #define BS_SYMBOL_DISPLAY "\xef\x8c\x82"
@@ -10,6 +11,8 @@
 #define BS_SYMBOL_PLAY_CIRCLE_FILL "\xef\x93\xb2"
 #define BS_SYMBOL_POWER "\xef\x93\xbf"
 #define BS_SYMBOL_QUESTION_CIRCLE_FILL "\xef\x94\x84"
+#define BS_SYMBOL_SQUARE "\xef\x96\x84"
+#define BS_SYMBOL_TRIANGLE "\xef\x97\xa5"
 #define BS_SYMBOL_TV "\xef\x97\xad"
 #define BS_SYMBOL_X_LG "\xef\x99\x99"
 #define BS_SYMBOL_APPLE "\xef\x99\x9b"
