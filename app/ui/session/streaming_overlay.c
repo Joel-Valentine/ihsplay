@@ -94,7 +94,7 @@ typedef struct streaming_overlay_fragment_t {
     osk_case_t letter_case;
     bool symbols;
     bool trigger_shift;
-    // The held trigger has already typed something, so releasing it isn't a tap.
+    // Something was typed or highlighted while the trigger was held, so releasing it isn't a tap.
     bool shift_used;
     Uint32 shift_pressed_at;
     bool playstation;
@@ -113,7 +113,7 @@ typedef struct streaming_overlay_fragment_t {
 
 enum { TRIGGER_PRESS = 16384, TRIGGER_RELEASE = 8192 };
 enum { STICK_PRESS = 18000, STICK_RELEASE = 11000, STICK_DELAY = 350, STICK_REPEAT = 85 };
-enum { SHIFT_TAP_MS = 300, KEY_REPEAT_DELAY = 450, KEY_REPEAT = 70 };
+enum { SHIFT_TAP_MS = 200, KEY_REPEAT_DELAY = 450, KEY_REPEAT = 70 };
 
 static void constructor_cb(lv_fragment_t *self, void *args);
 static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container);
@@ -123,6 +123,7 @@ static void quit_clicked_cb(lv_event_t *e);
 static void open_keyboard_cb(lv_event_t *e);
 static void key_selected_cb(lv_event_t *e);
 static void menu_nav_cb(lv_event_t *e);
+static void menu_tip_cb(lv_event_t *e);
 static void resize_overlay_cb(lv_event_t *e);
 static void set_keyboard_map(streaming_overlay_fragment_t *fragment, uint16_t selected);
 static void activate_key(streaming_overlay_fragment_t *fragment, uint16_t selected);
@@ -316,8 +317,16 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
         lv_obj_t *open = fragment->open_keyboard = lv_btn_create(content);
         lv_obj_set_style_radius(open, LV_DPX(4), 0);
         lv_obj_t *label = lv_label_create(open);
-        lv_label_set_text_static(label, "Keyboard");
-        lv_obj_align_to(open, quit, LV_ALIGN_OUT_RIGHT_MID, LV_DPX(16), 0);
+        lv_obj_add_style(label, &fragment->app->ui->styles.action_btn_label, 0);
+        lv_label_set_text_static(label, BS_SYMBOL_KEYBOARD);
+        lv_obj_align(open, LV_ALIGN_RIGHT_MID, 0, 0);
+        lv_obj_t *tip = lv_label_create(content);
+        if (fragment->app->ui->font.small) lv_obj_set_style_text_font(tip, fragment->app->ui->font.small, 0);
+        lv_label_set_text_static(tip, "Show virtual keyboard");
+        lv_obj_align(tip, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
+        lv_obj_add_flag(tip, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_event_cb(open, menu_tip_cb, LV_EVENT_FOCUSED, tip);
+        lv_obj_add_event_cb(open, menu_tip_cb, LV_EVENT_DEFOCUSED, tip);
         lv_obj_add_event_cb(open, open_keyboard_cb, LV_EVENT_CLICKED, self);
         lv_obj_add_event_cb(open, menu_nav_cb, LV_EVENT_KEY, NULL);
         lv_obj_set_dir_focus_obj(quit, LV_DIR_RIGHT, open);
@@ -353,6 +362,15 @@ static void obj_will_delete_cb(lv_fragment_t *self, lv_obj_t *obj) {
 static void quit_clicked_cb(lv_event_t *e) {
     streaming_overlay_fragment_t *fragment = lv_event_get_user_data(e);
     stream_manager_stop_active(fragment->app->stream_manager);
+}
+
+static void menu_tip_cb(lv_event_t *e) {
+    lv_obj_t *tip = lv_event_get_user_data(e);
+    if (lv_event_get_code(e) == LV_EVENT_FOCUSED) {
+        lv_obj_clear_flag(tip, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(tip, LV_OBJ_FLAG_HIDDEN);
+    }
 }
 
 static void menu_nav_cb(lv_event_t *e) {
@@ -584,14 +602,14 @@ static void start_key_repeat(streaming_overlay_fragment_t *fragment, const SDL_C
 }
 
 // Hold the trigger for temporary Shift, or tap it to turn Caps Lock on or off.
-static void set_trigger_shift(streaming_overlay_fragment_t *fragment, bool down) {
+static void set_trigger_shift(streaming_overlay_fragment_t *fragment, bool down, Uint32 timestamp) {
     if (down) {
         if (fragment->symbols) toggle_symbols(fragment);
         fragment->shift_used = false;
-        fragment->shift_pressed_at = SDL_GetTicks();
+        fragment->shift_pressed_at = timestamp;
     }
     fragment->trigger_shift = down;
-    if (!down && !fragment->shift_used && SDL_GetTicks() - fragment->shift_pressed_at < SHIFT_TAP_MS) {
+    if (!down && !fragment->shift_used && timestamp - fragment->shift_pressed_at < SHIFT_TAP_MS) {
         fragment->letter_case = fragment->letter_case == OSK_LOWER ? OSK_CAPS : OSK_LOWER;
         set_keyboard_map(fragment, lv_btnmatrix_get_selected_btn(fragment->keys));
     } else if (!fragment->symbols) {
@@ -600,6 +618,7 @@ static void set_trigger_shift(streaming_overlay_fragment_t *fragment, bool down)
 }
 
 static void move_highlight(streaming_overlay_fragment_t *fragment) {
+    fragment->shift_used = true;
     lv_group_focus_obj(fragment->keys);
     lv_obj_add_state(fragment->keys, LV_STATE_FOCUS_KEY);
     lv_event_send(fragment->keys, LV_EVENT_KEY, &fragment->nav_key);
@@ -687,7 +706,7 @@ bool streaming_overlay_handle_controller(lv_fragment_t *self, const SDL_Event *e
                     send_key(fragment, SDL_SCANCODE_RETURN, false);
                     streaming_overlay_close_keyboard(self);
                 } else if (playstation) {
-                    set_trigger_shift(fragment, true);
+                    set_trigger_shift(fragment, true, axis->timestamp);
                 } else {
                     toggle_symbols(fragment);
                 }
@@ -695,7 +714,7 @@ bool streaming_overlay_handle_controller(lv_fragment_t *self, const SDL_Event *e
                 *owner = -1;
                 // Not set if the keyboard was closed and reopened with the trigger still held.
                 if (left && fragment->trigger_shift) {
-                    set_trigger_shift(fragment, false);
+                    set_trigger_shift(fragment, false, axis->timestamp);
                 }
             }
             return true;
@@ -705,6 +724,7 @@ bool streaming_overlay_handle_controller(lv_fragment_t *self, const SDL_Event *e
             bool down = event->type == SDL_CONTROLLERBUTTONDOWN;
             bool playstation = is_playstation(event->cbutton.which);
             if (down) {
+                fragment->shift_used = true;
                 show_controller_shortcuts(fragment, playstation);
             }
             SDL_Scancode shortcut;
@@ -779,7 +799,9 @@ bool streaming_overlay_handle_controller(lv_fragment_t *self, const SDL_Event *e
             if (event->type == SDL_CONTROLLERTOUCHPADUP) {
                 stop_touch(fragment);
             } else {
-                fragment->touch_key = key_at_touch(keys, touch->x, touch->y);
+                uint16_t touch_key = key_at_touch(keys, touch->x, touch->y);
+                if (touch_key != fragment->touch_key) fragment->shift_used = true;
+                fragment->touch_key = touch_key;
                 if (fragment->touch_key != LV_BTNMATRIX_BTN_NONE) {
                     lv_group_focus_obj(keys);
                     lv_obj_add_state(keys, LV_STATE_FOCUS_KEY);
