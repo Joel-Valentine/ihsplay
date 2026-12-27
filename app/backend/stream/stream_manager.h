@@ -50,6 +50,23 @@ void stream_manager_set_overlay_height(stream_manager_t *manager, int height);
 
 bool stream_manager_set_overlay_opened(stream_manager_t *manager, bool opened);
 
+typedef struct stream_video_stats_t {
+    IHS_VideoReceiveStats receive;
+    int width, height;
+    bool hevc;
+    int decode_latency_us;
+} stream_video_stats_t;
+
+void stream_manager_set_stats_shown(stream_manager_t *manager, bool shown);
+
+bool stream_manager_is_stats_shown(const stream_manager_t *manager);
+
+/**
+ * Get what happened to the video since the previous call.
+ * @return false if there is no stream
+ */
+bool stream_manager_take_video_stats(stream_manager_t *manager, stream_video_stats_t *stats);
+
 /**
  * In mouse mode, controller input moves the host's mouse instead of reaching the game.
  */

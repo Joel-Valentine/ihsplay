@@ -283,6 +283,26 @@ bool stream_manager_set_overlay_opened(stream_manager_t *manager, bool opened) {
     return true;
 }
 
+void stream_manager_set_stats_shown(stream_manager_t *manager, bool shown) {
+    app_assert_main_thread(manager->app);
+    manager->stats_shown = shown;
+}
+
+bool stream_manager_is_stats_shown(const stream_manager_t *manager) {
+    return manager->state == STREAM_MANAGER_STATE_STREAMING && manager->stats_shown;
+}
+
+bool stream_manager_take_video_stats(stream_manager_t *manager, stream_video_stats_t *stats) {
+    app_assert_main_thread(manager->app);
+    if (manager->state != STREAM_MANAGER_STATE_STREAMING) {
+        return false;
+    }
+    IHS_SessionTakeVideoStats(manager->session, &stats->receive);
+    stream_media_get_video_info(manager->media, &stats->width, &stats->height, &stats->hevc,
+                                &stats->decode_latency_us);
+    return true;
+}
+
 void stream_manager_set_mouse_mode(stream_manager_t *manager, bool enabled) {
     app_assert_main_thread(manager->app);
     manager->mouse_mode = enabled;

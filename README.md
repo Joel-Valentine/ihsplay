@@ -71,6 +71,10 @@ See [Install or build](#install-or-build) to add it through Homebrew Channel.
     | Leave mouse mode | Circle | B |
 
   - The streaming menu still opens while mouse mode is on, so you can click a text box and then open the keyboard to type in it.
+- **Stream stats:** open the streaming menu and select the graph icon to show a small panel while you play.
+  - It shows the frame rate, bitrate, lost video, resolution, codec, and the TV's decode delay if the TV reports it. On some TVs, the decode delay is an estimate.
+  - The graph covers the last 10 seconds and shows how late frames arrived, compared with the quickest one. Low blue bars are good, amber is 10 ms or more, and red is 30 ms or more or lost video. Gaps mean the host sent no frames, which is normal for a still picture.
+  - Spikes often point to the network. A high decode delay points to the TV.
 
 The fork was tested on an LG webOS TV streaming Satisfactory with a Bluetooth DualSense. The remote Back return and reconnect were verified on-device. The [webOS workflow](https://github.com/Joel-Valentine/ihsplay/actions/workflows/build-test.yml?query=branch%3Awebos-controller) builds an ARM IPK and runs packet-window and native controller report regressions. It does not test Steam's per-game layouts or build Raspberry Pi packages on this branch.
 

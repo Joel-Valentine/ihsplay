@@ -6,6 +6,7 @@
 #define BS_SYMBOL_CONTROLLER "\xef\x8b\x94"
 #define BS_SYMBOL_DISPLAY "\xef\x8c\x82"
 #define BS_SYMBOL_GEAR_FILL "\xef\x8f\xa2"
+#define BS_SYMBOL_GRAPH_UP "\xef\x8f\xb2"
 #define BS_SYMBOL_KEYBOARD "\xef\x91\x91"
 #define BS_SYMBOL_MOUSE "\xef\x92\x99"
 #define BS_SYMBOL_PLAY_BTN "\xef\x93\xb1"

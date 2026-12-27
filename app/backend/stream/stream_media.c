@@ -109,6 +109,18 @@ void stream_media_set_overlay_shown(stream_media_session_t *media_session, bool 
     }
 }
 
+void stream_media_get_video_info(stream_media_session_t *media_session, int *width, int *height, bool *hevc,
+                                 int *latency_us) {
+    SDL_LockMutex(media_session->lock);
+    *width = media_session->video_info.width;
+    *height = media_session->video_info.height;
+    *hevc = media_session->video_info.codec == SS4S_VIDEO_H265;
+    SDL_UnlockMutex(media_session->lock);
+    if (!SS4S_PlayerGetVideoLatency(media_session->player, 1000000, latency_us)) {
+        *latency_us = -1;
+    }
+}
+
 bool stream_media_supports_hevc(stream_media_session_t *media_session) {
     return media_session->video_cap.codecs & SS4S_VIDEO_H265;
 }

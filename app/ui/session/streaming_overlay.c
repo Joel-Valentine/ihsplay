@@ -89,6 +89,7 @@ typedef struct streaming_overlay_fragment_t {
     app_t *app;
     lv_obj_t *open_keyboard;
     lv_obj_t *mouse;
+    lv_obj_t *stats;
     lv_obj_t *menu_tip;
     lv_obj_t *quit;
     lv_obj_t *keys;
@@ -124,6 +125,7 @@ static void obj_will_delete_cb(lv_fragment_t *self, lv_obj_t *obj);
 static void quit_clicked_cb(lv_event_t *e);
 static void open_keyboard_cb(lv_event_t *e);
 static void mouse_cb(lv_event_t *e);
+static void stats_cb(lv_event_t *e);
 static void key_selected_cb(lv_event_t *e);
 static void menu_nav_cb(lv_event_t *e);
 static void menu_tip_cb(lv_event_t *e);
@@ -321,8 +323,14 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
         lv_obj_t *mouse = fragment->mouse = create_menu_button(fragment, content, BS_SYMBOL_MOUSE,
                                                                mouse_mode ? "Hide mouse" : "Show mouse", mouse_cb);
         lv_obj_align_to(mouse, open, LV_ALIGN_OUT_LEFT_MID, -LV_DPX(16), 0);
-        lv_obj_set_dir_focus_obj(quit, LV_DIR_RIGHT, mouse);
-        lv_obj_set_dir_focus_obj(mouse, LV_DIR_LEFT, quit);
+        bool stats_shown = stream_manager_is_stats_shown(fragment->app->stream_manager);
+        lv_obj_t *stats = fragment->stats = create_menu_button(fragment, content, BS_SYMBOL_GRAPH_UP,
+                                                               stats_shown ? "Hide stats" : "Show stats", stats_cb);
+        lv_obj_align_to(stats, mouse, LV_ALIGN_OUT_LEFT_MID, -LV_DPX(16), 0);
+        lv_obj_set_dir_focus_obj(quit, LV_DIR_RIGHT, stats);
+        lv_obj_set_dir_focus_obj(stats, LV_DIR_LEFT, quit);
+        lv_obj_set_dir_focus_obj(stats, LV_DIR_RIGHT, mouse);
+        lv_obj_set_dir_focus_obj(mouse, LV_DIR_LEFT, stats);
         lv_obj_set_dir_focus_obj(mouse, LV_DIR_RIGHT, open);
         lv_obj_set_dir_focus_obj(open, LV_DIR_LEFT, mouse);
 
@@ -391,11 +399,19 @@ static void resize_overlay_cb(lv_event_t *e) {
                                       lv_obj_get_height(lv_event_get_current_target(e)));
 }
 
+static void stats_cb(lv_event_t *e) {
+    streaming_overlay_fragment_t *fragment = lv_event_get_user_data(e);
+    stream_manager_t *manager = fragment->app->stream_manager;
+    stream_manager_set_stats_shown(manager, !stream_manager_is_stats_shown(manager));
+    stream_manager_set_overlay_opened(manager, false);
+}
+
 static void open_keyboard_cb(lv_event_t *e) {
     streaming_overlay_fragment_t *fragment = lv_event_get_user_data(e);
     lv_obj_add_flag(fragment->quit, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(fragment->open_keyboard, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(fragment->mouse, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(fragment->stats, LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_height(fragment->base.obj, LV_PCT(42));
     lv_obj_set_style_bg_color(fragment->base.obj, lv_color_hex(0x111a24), 0);
     lv_obj_set_style_bg_opa(fragment->base.obj, LV_OPA_COVER, 0);
@@ -420,6 +436,7 @@ bool streaming_overlay_close_keyboard(lv_fragment_t *self) {
     lv_obj_clear_flag(fragment->quit, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(fragment->open_keyboard, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(fragment->mouse, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(fragment->stats, LV_OBJ_FLAG_HIDDEN);
     lv_obj_remove_local_style_prop(fragment->base.obj, LV_STYLE_HEIGHT, 0);
     lv_obj_remove_local_style_prop(fragment->base.obj, LV_STYLE_BG_COLOR, 0);
     lv_obj_remove_local_style_prop(fragment->base.obj, LV_STYLE_BG_OPA, 0);

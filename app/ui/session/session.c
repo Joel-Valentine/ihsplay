@@ -8,6 +8,7 @@
 #include "backend/stream_manager.h"
 #include "streaming_overlay.h"
 #include "mouse_mode.h"
+#include "stats_panel.h"
 #include "backend/host_manager.h"
 #include "connection_progress.h"
 #include "backend/input_manager.h"
@@ -26,6 +27,7 @@ typedef struct session_fragment_t {
 
     lv_fragment_t *overlay;
     mouse_mode_t *mouse_mode;
+    stats_panel_t *stats_panel;
 
     lv_obj_t *overlay_hint;
     lv_obj_t *overlay_progress;
@@ -183,6 +185,8 @@ static void obj_created(lv_fragment_t *self, lv_obj_t *obj) {
     fragment->overlay = lv_fragment_create(&connection_progress_class, fragment->app);
     lv_fragment_manager_replace(fragment->base.child_manager, fragment->overlay, &fragment->base.obj);
 
+    // Created first, so the pointer is drawn above it.
+    fragment->stats_panel = stats_panel_create(fragment->app, obj, fragment->app->ui->font.small);
     fragment->mouse_mode = mouse_mode_create(fragment->app, obj);
 
     stream_manager_t *stream_manager = fragment->app->stream_manager;
@@ -204,6 +208,8 @@ static void obj_will_delete(lv_fragment_t *self, lv_obj_t *obj) {
     stream_manager_unregister_listener(fragment->app->stream_manager, &stream_manager_listener);
     mouse_mode_destroy(fragment->mouse_mode);
     fragment->mouse_mode = NULL;
+    stats_panel_destroy(fragment->stats_panel);
+    fragment->stats_panel = NULL;
 
     lv_obj_set_style_bg_opa(lv_scr_act(), LV_OPA_COVER, 0);
 }

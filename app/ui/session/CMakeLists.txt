@@ -3,4 +3,5 @@ target_sources(ihsplay PRIVATE
         connection_progress.c
         streaming_overlay.c
         mouse_mode.c
+        stats_panel.c
         )
