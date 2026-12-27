@@ -56,7 +56,7 @@ See [Install or build](#install-or-build) to add it through Homebrew Channel.
     | Enter and close | R2 or Options | Menu |
     | Close without Enter | Circle | B |
 
-  - **Shift:** press once to capitalize the next letter, again for Caps Lock, and again for lowercase. The on-screen **Shift** key works the same way and reads **CAPS** while locked. On PlayStation you can also hold **L2** while typing and release it to return to the previous case.
+  - **Shift:** on PlayStation, hold **L2** while typing for capitals, or tap it to turn Caps Lock on or off. On Xbox-style controllers, click the left stick once to capitalize the next letter, again for Caps Lock, and again for lowercase. The on-screen **Shift** key works like the left stick click. It reads **CAPS** while Caps Lock is on.
   - **Touchpad:** slide a finger on a supported touchpad to highlight a key, then click the pad or press Cross to type it. Touch alone never types, and the touchpad still behaves normally in-game.
   - Closing without Enter leaves already-typed text on the host.
 

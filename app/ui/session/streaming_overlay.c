@@ -583,8 +583,7 @@ static void start_key_repeat(streaming_overlay_fragment_t *fragment, const SDL_C
     fragment->repeat_timer = lv_timer_create(key_repeat_cb, KEY_REPEAT_DELAY, fragment);
 }
 
-// Hold the trigger for temporary Shift. A quick tap instead acts like the on-screen
-// Shift key: next letter only, then Caps Lock, then lowercase.
+// Hold the trigger for temporary Shift, or tap it to turn Caps Lock on or off.
 static void set_trigger_shift(streaming_overlay_fragment_t *fragment, bool down) {
     if (down) {
         if (fragment->symbols) toggle_symbols(fragment);
@@ -593,7 +592,8 @@ static void set_trigger_shift(streaming_overlay_fragment_t *fragment, bool down)
     }
     fragment->trigger_shift = down;
     if (!down && !fragment->shift_used && SDL_GetTicks() - fragment->shift_pressed_at < SHIFT_TAP_MS) {
-        cycle_case(fragment, lv_btnmatrix_get_selected_btn(fragment->keys));
+        fragment->letter_case = fragment->letter_case == OSK_LOWER ? OSK_CAPS : OSK_LOWER;
+        set_keyboard_map(fragment, lv_btnmatrix_get_selected_btn(fragment->keys));
     } else if (!fragment->symbols) {
         set_keyboard_map(fragment, lv_btnmatrix_get_selected_btn(fragment->keys));
     }
