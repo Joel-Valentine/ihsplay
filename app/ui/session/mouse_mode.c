@@ -8,6 +8,7 @@
 #include "backend/stream_manager.h"
 
 enum { TICK_MS = 8, HINT_MS = 5000, HOST_CURSOR_QUIET_MS = 500, PRESS_SETTLE_MS = 100 };
+enum { POINTER_HEIGHT = 16 };
 enum { MOVE_DEADZONE = 6000, SCROLL_DEADZONE = 10000, AXIS_MAX = 32767 };
 enum { HOLD_A = 1, HOLD_PAD = 2, HOLD_X = 4, HOLD_LEFT = HOLD_A | HOLD_PAD };
 
@@ -56,7 +57,7 @@ static float arrow_distance(float x, float y) {
 
 /** Draws a white arrow with a dark outline. Its tip is one unit in from the top left. */
 static void create_arrow(lv_img_dsc_t *image) {
-    const float scale = (float) LV_DPX(24) / 18.2f, margin = 1.0f, stroke = 0.9f;
+    const float scale = (float) LV_DPX(POINTER_HEIGHT) / 18.2f, margin = 1.0f, stroke = 0.9f;
     int width = (int) ceilf(13.2f * scale), height = (int) ceilf(20.2f * scale);
     lv_color32_t *pixels = lv_mem_alloc(width * height * sizeof(lv_color32_t));
     LV_ASSERT_MALLOC(pixels);
@@ -231,7 +232,7 @@ static void tick_cb(lv_timer_t *timer) {
         }
     }
     send_position(mouse);
-    lv_coord_t tip = (lv_coord_t) lroundf((float) LV_DPX(24) / 18.2f);
+    lv_coord_t tip = (lv_coord_t) lroundf((float) LV_DPX(POINTER_HEIGHT) / 18.2f);
     lv_obj_set_pos(mouse->pointer, (lv_coord_t) mouse->x - tip, (lv_coord_t) mouse->y - tip);
     if (now - mouse->started_at > HINT_MS) {
         lv_obj_add_flag(mouse->hint, LV_OBJ_FLAG_HIDDEN);
