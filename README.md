@@ -75,15 +75,17 @@ See [Install or build](#install-or-build) to add it through Homebrew Channel.
 - **Bitrate:** select **Bitrate** on the main screen to choose up to 30 (default), 50, 75, or 100 Mbps, or Automatic. It applies from the next stream. If the picture stutters or breaks up, choose a lower one.
 - **Stream stats:** open the streaming menu and select the graph icon. The panel stays in the bottom left while you play.
 
-    | Reading | Meaning |
-    | --- | --- |
-    | Graph | How late frames arrived over the last 10 seconds. Blue is good, amber is 10 ms or more, red is 30 ms or more or lost video. Gaps are normal for a still picture. |
-    | PC gap | Longest wait between two frames from the PC. About 17 ms is normal at 60 FPS. 33 ms or more in a game means the PC was late. |
-    | TV decode | The TV's decoding delay, if it reports one. Some TVs only estimate it. |
-    | Ping / Target | Network round trip, and the bitrate Steam is aiming for. |
-    | Repairs | Times the video broke and needed a fresh picture since you opened the panel. |
-    | Delay | Ping plus TV decode. The real delay is higher, because the PC's part isn't included. |
-    | Last line | How the PC captures and encodes the picture. |
+    | Reading | Where | Meaning |
+    | --- | --- | --- |
+    | PC gap | PC | Longest wait between two frames the PC made. About 17 ms is normal at 60 FPS. 33 ms or more in a game means the PC was late. |
+    | Slowest frame, and the graph | Network | How late frames arrived over the last 10 seconds, compared with the quickest. Blue is good, amber is 10 ms or more, red is 30 ms or more or lost video. Gaps are normal for a still picture. |
+    | Ping | Network | Time for a message to reach the PC and be confirmed. |
+    | TV decode | TV | Time the TV takes to decode a frame, if it reports one. Some TVs only estimate it. |
+    | Delay | Network + TV | Ping plus TV decode. The real delay is higher, because the PC's part isn't included. |
+    | Mouse delay | All | Replaces Delay while you move the mouse, if the PC supports it. Time from the movement to its picture, including the PC. Controller input can't be measured this way. |
+    | Lost / Repairs | Network | Video that went missing in the last 10 seconds, and times the picture needed a fresh start since you opened the panel. |
+    | Target | PC | The bitrate Steam is aiming for. |
+    | Last line | PC | How the PC captures and encodes the picture. |
 
 The fork was tested on an LG webOS TV streaming Satisfactory with a Bluetooth DualSense. The remote Back return and reconnect were verified on-device. The [webOS workflow](https://github.com/Joel-Valentine/ihsplay/actions/workflows/build-test.yml?query=branch%3Awebos-controller) builds an ARM IPK and runs the streaming library's tests. It does not test Steam's per-game layouts or build Raspberry Pi packages on this branch.
 
