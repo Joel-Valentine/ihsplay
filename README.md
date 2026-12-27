@@ -11,6 +11,17 @@
 
 An unofficial webOS fork of [mariotaku/IHSplay](https://github.com/mariotaku/ihsplay), an SDL2 client for Steam Remote Play. This fork is developed on [`webos-controller`](https://github.com/Joel-Valentine/ihsplay/tree/webos-controller). The webOS package ID is `com.joel.ihsplay`, so it can be installed alongside upstream IHSplay without replacing it.
 
+## Built on other people's work
+
+The streaming and pairing fixes in this fork were written by others:
+
+- [mariotaku](https://github.com/mariotaku) created IHSplay and IHSlib.
+- [Till Voss](https://github.com/tijavo) fixed video and audio stalling after a lost packet, and brought current-Steam pairing to the webOS app.
+- [Andre Lima](https://github.com/andreCLima) fixed resent packets blocking the receive window, with a regression test.
+- [Cameron Napolitano](https://github.com/cnapolit) wrote the library support for pairing with current Steam, plus other session and controller fixes.
+
+This fork combines that work and adds native DualSense touchpad support, the on-screen keyboard, LG remote Back handling, and verified releases.
+
 ## Problems this fork addresses
 
 Try this fork if you use Steam Remote Play (In-Home Streaming) on an LG webOS TV and run into one of these:
@@ -90,4 +101,4 @@ The checksum checks the download; the GitHub-signed attestation binds the IPK by
 
 ## Credits
 
-Original IHSplay and IHSlib by [mariotaku](https://github.com/mariotaku). Current-Steam pairing, webOS streaming recovery, and receive-window fixes build on work by [Till Voss](https://github.com/tijavo) and [Conrad Napolitano](https://github.com/cnapolit). The [Steam-Link-PS5 project](https://github.com/jmelovich/steam-link-ps5) provided a reference for the native touchpad report layout and feature-reply behavior. See [LICENSE](LICENSE).
+See [Built on other people's work](#built-on-other-peoples-work) at the top for the authors of the original project and of the streaming and pairing fixes. The [Steam-Link-PS5 project](https://github.com/jmelovich/steam-link-ps5) provided a reference for the native touchpad report layout and feature-reply behavior. See [LICENSE](LICENSE).
