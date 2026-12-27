@@ -21,7 +21,7 @@ The streaming and pairing fixes in this fork were written by others:
 - [Simone Caronni](https://github.com/scaronni) wrote the library support for pairing with current Steam ([mariotaku/ihslib#4](https://github.com/mariotaku/ihslib/pull/4)).
 - [Cameron Napolitano](https://github.com/cnapolit) maintains the library fork this one builds on, which carries that pairing code and adds other session and controller fixes.
 
-This fork combines that work and adds native DualSense touchpad support, the on-screen keyboard, LG remote Back handling, and verified releases.
+This fork combines that work and adds native DualSense touchpad support, the on-screen keyboard, a controller mouse mode, LG remote Back handling, and verified releases.
 
 ## Problems this fork addresses
 
@@ -31,6 +31,7 @@ Try this fork if you use Steam Remote Play (In-Home Streaming) on an LG webOS TV
 - **The video or audio freezes after lost network packets and doesn't recover.** The fork fixes specific stalls caused by incomplete frames and retransmitted packets. It can't fix a poor network or Bluetooth connection.
 - **The DualSense (PS5 controller) touchpad doesn't work in Steam games on the TV.** The fork sends touchpad clicks and finger positions to Steam Input.
 - **There's no way to type during a stream.** The fork adds an on-screen keyboard with PlayStation and Xbox controller shortcuts.
+- **A launcher or Windows pop-up ignores the controller.** The fork adds a mouse mode that moves the host's pointer with the controller.
 - **Back on the LG remote doesn't return to the IHSplay dashboard.** The fork makes it end the stream and go back there.
 
 See [Install or build](#install-or-build) to add it through Homebrew Channel.
@@ -91,7 +92,7 @@ From an empty directory, with a recent GitHub CLI and `shasum` installed, set `t
 
 ```sh
 repo=Joel-Valentine/ihsplay
-tag=v0.2.17
+tag=v0.2.18
 gh release download "$tag" -R "$repo" -p '*.ipk' -p '*.manifest.json' \
   -p apps.json -p SHA256SUMS -p provenance.jsonl
 shasum -a 256 -c SHA256SUMS
@@ -109,7 +110,7 @@ The checksum checks the download; the GitHub-signed attestation binds the IPK by
 - The click and the coordinate reports are separate things to verify. In Steam's controller tester, check that the location moves without a click and that the click registers. Then check the target game. If Steam sees clicks but no position, inspect the capability reply and negotiated report version before trying a game-specific mapping.
 - `/app/backend/stream/` owns stream input/lifecycle; the main SDL event loop handles the LG remote's Back key. The native touchpad report and feature handshake live in `core`, not in a launcher or keybinding.
 - On the TV, a file named `debug` next to the executable enables `ihsplay.log` on the next launch. Remove the marker when done. Do not publish host key files, logs containing local details, or TV-specific credentials.
-- This fork's controller work, TV verification, and documentation were assisted by **Grok Build using GPT-6.2 Sol**. The later keyboard rework (shortcuts, key repeat, appearance, and touchpad dot), CI update, and matching documentation were assisted by **Claude Code using Claude Opus 5.6**. That does not attribute upstream code or every earlier commit to those models; Git history records their authors.
+- This fork's controller work, TV verification, and documentation were assisted by **Grok Build using GPT-6.2 Sol**. The later keyboard rework (shortcuts, key repeat, appearance, and touchpad dot), mouse mode, CI update, and matching documentation were assisted by **Claude Code using Claude Opus 5.6**. That does not attribute upstream code or every earlier commit to those models; Git history records their authors.
 
 ## Credits
 
