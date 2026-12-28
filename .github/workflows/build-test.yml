@@ -129,7 +129,7 @@ jobs:
 
       - name: Test streaming library
         env:
-          ASAN_OPTIONS: halt_on_error=1:detect_leaks=1
+          ASAN_OPTIONS: halt_on_error=1:allocator_may_return_null=1:detect_leaks=1
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
         run: ctest --test-dir "$RUNNER_TEMP/ihslib" --output-on-failure --no-tests=error --parallel 4
 
