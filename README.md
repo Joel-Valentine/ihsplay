@@ -107,7 +107,7 @@ From an empty directory, with a recent GitHub CLI and `shasum` installed, set `t
 
 ```sh
 repo=Joel-Valentine/ihsplay
-tag=v0.2.19
+tag=v0.2.20
 gh release download "$tag" -R "$repo" -p '*.ipk' -p '*.manifest.json' \
   -p apps.json -p SHA256SUMS -p provenance.jsonl
 shasum -a 256 -c SHA256SUMS
