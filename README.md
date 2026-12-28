@@ -88,6 +88,8 @@ See [Install or build](#install-or-build) to add it through Homebrew Channel.
     | Target | PC | The bitrate Steam is aiming for. |
     | Last line | PC | How the PC captures and encodes the picture. |
 
+  - With **Smooth video** on, Delay and Mouse delay don't include the time it holds each frame, which is about 17 ms on average.
+
 The fork was tested on an LG webOS TV streaming Satisfactory with a Bluetooth DualSense. The remote Back return and reconnect were verified on-device. The [webOS workflow](https://github.com/Joel-Valentine/ihsplay/actions/workflows/build-test.yml?query=branch%3Awebos-controller) builds an ARM IPK and runs the streaming library's tests. It does not test Steam's per-game layouts or build Raspberry Pi packages on this branch.
 
 ## Install or build
