@@ -12,6 +12,8 @@ typedef struct app_settings_t {
     bool relmouse;
     /** Limit for the host in kbps, see bitrate.h */
     int max_bitrate;
+    /** See smooth_video.h */
+    bool smooth_video;
     /** The pointer references to modules */
     const char *audio_driver;
     /** The pointer references to modules */

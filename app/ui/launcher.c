@@ -19,11 +19,12 @@
 #include "ui/connection/connection_fragment.h"
 #include "backend/input_manager.h"
 #include "settings/bitrate.h"
+#include "settings/smooth_video.h"
 
 typedef struct launcher_fragment {
     lv_fragment_t base;
     app_t *app;
-    lv_coord_t row_dsc[5], col_dsc[4];
+    lv_coord_t row_dsc[6], col_dsc[4];
     struct {
         lv_style_t root;
         lv_style_t option_icon;
@@ -32,6 +33,7 @@ typedef struct launcher_fragment {
     lv_obj_t *selected_host;
     lv_obj_t *gamepads;
     lv_obj_t *bitrate;
+    lv_obj_t *smooth_video;
 
     uint64_t selected_host_id;
 
@@ -74,6 +76,10 @@ static void next_bitrate(lv_event_t *e);
 
 static void bitrate_update(launcher_fragment *fragment);
 
+static void toggle_smooth_video(lv_event_t *e);
+
+static void smooth_video_update(launcher_fragment *fragment);
+
 static void request_session(lv_event_t *e);
 
 static void launcher_quit(lv_event_t *e);
@@ -107,8 +113,9 @@ static void constructor(lv_fragment_t *self, void *arg) {
     fragment->row_dsc[0] = LV_DPX(40);
     fragment->row_dsc[1] = LV_DPX(40);
     fragment->row_dsc[2] = LV_DPX(40);
-    fragment->row_dsc[3] = LV_GRID_FR(1);
-    fragment->row_dsc[4] = LV_GRID_TEMPLATE_LAST;
+    fragment->row_dsc[3] = LV_DPX(40);
+    fragment->row_dsc[4] = LV_GRID_FR(1);
+    fragment->row_dsc[5] = LV_GRID_TEMPLATE_LAST;
 
     lv_style_init(&fragment->styles.root);
     lv_style_set_pad_gap(&fragment->styles.root, LV_DPX(10));
@@ -165,7 +172,7 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_size(btn_play, LV_SIZE_CONTENT, LV_DPX(180));
     lv_obj_set_flex_flow(btn_play, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(btn_play, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_grid_cell(btn_play, LV_GRID_ALIGN_STRETCH, 0, 1, LV_GRID_ALIGN_START, 0, 4);
+    lv_obj_set_grid_cell(btn_play, LV_GRID_ALIGN_STRETCH, 0, 1, LV_GRID_ALIGN_START, 0, 5);
 
     lv_obj_t *img_play = lv_label_create(btn_play);
     lv_obj_set_style_text_font(img_play, fragment->app->ui->iconfont.heading1, 0);
@@ -188,6 +195,11 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_add_event_cb(bitrate, next_bitrate, LV_EVENT_CLICKED, fragment);
     bitrate_update(fragment);
 
+    lv_obj_t *smooth_video = launch_option_create_label_action(fragment, BS_SYMBOL_PLAY_BTN, NULL);
+    fragment->smooth_video = smooth_video;
+    lv_obj_add_event_cb(smooth_video, toggle_smooth_video, LV_EVENT_CLICKED, fragment);
+    smooth_video_update(fragment);
+
     lv_obj_set_dir_focus_obj(btn_settings, LV_DIR_RIGHT, btn_support);
     lv_obj_set_dir_focus_obj(btn_settings, LV_DIR_BOTTOM, btn_play);
     lv_obj_set_dir_focus_obj(btn_support, LV_DIR_RIGHT, btn_quit);
@@ -209,6 +221,10 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
 
     lv_obj_set_dir_focus_obj(bitrate, LV_DIR_LEFT, btn_play);
     lv_obj_set_dir_focus_obj(bitrate, LV_DIR_TOP, gamepads);
+    lv_obj_set_dir_focus_obj(bitrate, LV_DIR_BOTTOM, smooth_video);
+
+    lv_obj_set_dir_focus_obj(smooth_video, LV_DIR_LEFT, btn_play);
+    lv_obj_set_dir_focus_obj(smooth_video, LV_DIR_TOP, bitrate);
 
     return win;
 }
@@ -346,6 +362,19 @@ static void bitrate_update(launcher_fragment *fragment) {
     } else {
         lv_label_set_text_fmt(label, "Bitrate: up to %d Mbps", kbps / 1000);
     }
+}
+
+static void toggle_smooth_video(lv_event_t *e) {
+    launcher_fragment *fragment = lv_event_get_user_data(e);
+    app_settings_t *settings = fragment->app->settings;
+    settings->smooth_video = !settings->smooth_video;
+    smooth_video_save(settings->smooth_video);
+    smooth_video_update(fragment);
+}
+
+static void smooth_video_update(launcher_fragment *fragment) {
+    launch_option_set_text(fragment->smooth_video,
+                           fragment->app->settings->smooth_video ? "Smooth video: On" : "Smooth video: Off");
 }
 
 static void request_session(lv_event_t *e) {

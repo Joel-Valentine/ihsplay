@@ -73,6 +73,7 @@ See [Install or build](#install-or-build) to add it through Homebrew Channel.
 
   - The streaming menu still opens while mouse mode is on, so you can click a text box and then open the keyboard to type in it.
 - **Bitrate:** select **Bitrate** on the main screen to choose up to 30 (default), 50, 75, or 100 Mbps, or Automatic. It applies from the next stream. If the picture stutters or breaks up, choose a lower one.
+- **Smooth video:** select **Smooth video** on the main screen to turn it on or off. It hands each frame over in step with the TV's refreshes and asks the PC for 60 FPS, to remove a stutter that otherwise comes back every 10 to 20 seconds. It adds about one frame (17 ms) of delay, so it is off by default. It was tuned on one webOS 11 TV and adjusts itself to others. If it can't find a steady rhythm, frames are shown as they arrive. It applies from the next stream.
 - **Stream stats:** open the streaming menu and select the graph icon. The panel stays in the bottom left while you play.
 
     | Reading | Where | Meaning |

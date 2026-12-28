@@ -358,6 +358,12 @@ static void session_configuring(IHS_Session *session, IHS_SessionConfig *config,
     assert (manager->media != NULL);
     config->enableHevc = stream_media_supports_hevc(manager->media);
     config->maxBitrateKbps = manager->app->settings->max_bitrate;
+    if (manager->app->settings->smooth_video) {
+        config->syncToDisplay = true;
+        // The TV's refresh rate. At the default 59.94, it would have to repeat a frame every 17 seconds.
+        config->maxFramerate = 60;
+    }
+    commons_log_info("StreamManager", "Smooth video: %s", config->syncToDisplay ? "on" : "off");
 }
 
 static void session_connected(IHS_Session *session, void *context) {
